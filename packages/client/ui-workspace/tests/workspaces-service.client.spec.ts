@@ -326,34 +326,31 @@ function lastOpening(open: MockInstance<UiWorkspaceService['openWorkspace']>): P
 }
 
 describe('UiWorkspaceService', () => {
-  it('prepares and selects the default Workspace after both startup baselines', async () => {
-    const b = bench({ configureWorkspaces: (workspaces) => {
-      workspaces.initializeDefault.mockImplementation(async () => {
-        const item = workspace('default')
-        workspaces.list.set(workspaceState([item]))
-        return item
-      })
-    } })
-    expect(b.workspaces.initializeDefault).not.toHaveBeenCalled()
+  it('opens a workspace-independent conversation after both startup baselines without creating a Workspace', async () => {
+    const b = bench()
+    expect(b.sessions.create).not.toHaveBeenCalled()
     b.sessions.list.set(sessionState())
-    expect(b.workspaces.initializeDefault).not.toHaveBeenCalled()
+    expect(b.sessions.create).not.toHaveBeenCalled()
     b.workspaces.list.set(workspaceState())
     await vi.waitFor(() => {
-      expect(b.sessions.retain).toHaveBeenCalledExactlyOnceWith(sid('created-default'), { source: 'mainView', facets: { conversation: true } })
+      expect(b.sessions.retain).toHaveBeenCalledExactlyOnceWith(sid('created-none'), { source: 'mainView', facets: { conversation: true } })
     })
-    expect(b.workspaces.initializeDefault).toHaveBeenCalledExactlyOnceWith(expect.any(AbortSignal))
-    expect(b.sessions.create).toHaveBeenCalledWith({ workspaceId: wid('default') })
+    expect(b.workspaces.initializeDefault).not.toHaveBeenCalled()
+    expect(b.sessions.create).toHaveBeenCalledExactlyOnceWith({ standalone: true })
     expect(b.notify).not.toHaveBeenCalled()
   })
 
-  it('leaves an ineligible empty installation without a Session or failure notice', async () => {
-    const b = bench({ workspaces: workspaceState(), sessions: sessionState() })
-    await setImmediate()
-    b.workspaces.list.set(workspaceState())
-    b.sessions.list.set(sessionState())
-    await setImmediate()
-    expect(b.workspaces.initializeDefault).toHaveBeenCalledOnce()
-    expect(b.sessions.create).not.toHaveBeenCalled()
+  it('restores a blank standalone conversation with its recorded preset and no Workspace', async () => {
+    persistSelection({ sessionId: sid('free') })
+    const b = bench({
+      sessions: sessionState([summary('free', { blank: true, standalone: true, projectionValues: { agentPreset: 'standard' } })]),
+      workspaces: workspaceState(),
+    })
+    await vi.waitFor(() => {
+      expect(b.sessions.retain).toHaveBeenCalledExactlyOnceWith(sid('free'), { source: 'mainView', facets: { conversation: true } })
+    })
+    expect(b.workspaces.initializeDefault).not.toHaveBeenCalled()
+    expect(b.sessions.create).toHaveBeenCalledExactlyOnceWith({ standalone: true, sessionId: sid('free'), agentPreset: 'standard' })
     expect(b.notify).not.toHaveBeenCalled()
   })
 
@@ -364,66 +361,80 @@ describe('UiWorkspaceService', () => {
     expect(b.sessions.create).not.toHaveBeenCalled()
   })
 
-  it('publishes a startup directory failure once without creating a Session', async () => {
-    const b = bench({ workspaces: workspaceState(), sessions: sessionState(), configureWorkspaces: (workspaces) => {
-      workspaces.initializeDefault.mockRejectedValueOnce(new Error('denied'))
-    } })
-    await vi.waitFor(() => { expect(b.notify).toHaveBeenCalledExactlyOnceWith({ kind: 'defaultWorkspaceFailed' }) })
+  it('reopens the most recently updated standalone conversation when no Workspace or saved selection exists', async () => {
+    const b = bench({
+      workspaces: workspaceState([], [sid('archived')]),
+      sessions: sessionState([
+        summary('older', { standalone: true, updatedAt: 10 }),
+        summary('newer', { standalone: true, updatedAt: 20 }),
+        summary('archived', { standalone: true, updatedAt: 30 }),
+      ]),
+    })
+    await vi.waitFor(() => {
+      expect(b.sessions.retain).toHaveBeenCalledExactlyOnceWith(sid('newer'), { source: 'mainView', facets: { conversation: true } })
+    })
+    expect(b.sessions.create).not.toHaveBeenCalled()
+    expect(b.workspaces.initializeDefault).not.toHaveBeenCalled()
+  })
+
+  it('restores a blank standalone conversation with its preset when no selection was saved', async () => {
+    persistSelection({})
+    const b = bench({
+      workspaces: workspaceState(),
+      sessions: sessionState([
+        summary('free', { standalone: true, blank: true, updatedAt: 10, projectionValues: { agentPreset: 'standard' } }),
+      ]),
+    })
+    await vi.waitFor(() => {
+      expect(b.sessions.retain).toHaveBeenCalledExactlyOnceWith(sid('free'), { source: 'mainView', facets: { conversation: true } })
+    })
+    expect(b.sessions.create).toHaveBeenCalledExactlyOnceWith({ standalone: true, sessionId: sid('free'), agentPreset: 'standard' })
+    expect(b.workspaces.initializeDefault).not.toHaveBeenCalled()
+  })
+
+  it('publishes an initial standalone creation failure once without selecting a Session', async () => {
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const failure = new Error('denied')
+    const b = bench({ configureSessions: (sessions) => { sessions.create.mockRejectedValueOnce(failure) } })
+    b.sessions.list.set(sessionState())
     b.workspaces.list.set(workspaceState())
-    await setImmediate()
-    expect(b.workspaces.initializeDefault).toHaveBeenCalledOnce()
-    expect(b.sessions.create).not.toHaveBeenCalled()
-    expect(b.notify).toHaveBeenCalledExactlyOnceWith({ kind: 'defaultWorkspaceFailed' })
+    await vi.waitFor(() => { expect(warning).toHaveBeenCalledExactlyOnceWith('initial Session restoration failed:', failure) })
+    expect(b.sessions.create).toHaveBeenCalledExactlyOnceWith({ standalone: true })
+    expect(b.workspaces.initializeDefault).not.toHaveBeenCalled()
+    expect(b.sessions.retain).not.toHaveBeenCalled()
+    expect(b.notify).not.toHaveBeenCalled()
   })
 
-  it.each(['session', 'panel', 'disposal'] as const)('cancels startup directory preparation after %s navigation', async (kind) => {
-    const pending = Promise.withResolvers<WorkspaceView>()
-    const b = bench({ workspaces: workspaceState(), sessions: sessionState(), configureWorkspaces: (workspaces) => {
-      workspaces.initializeDefault.mockReturnValueOnce(pending.promise)
-    } })
+  it.each(['session', 'panel', 'disposal'] as const)('does not reveal a late standalone Session after %s navigation', async (kind) => {
+    const pending = Promise.withResolvers<SessionId>()
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const b = bench({ configureSessions: (sessions) => { sessions.create.mockReturnValueOnce(pending.promise) } })
+    b.sessions.list.set(sessionState())
+    b.workspaces.list.set(workspaceState())
+    await vi.waitFor(() => { expect(b.sessions.create).toHaveBeenCalledExactlyOnceWith({ standalone: true }) })
     if (kind === 'session') b.uiWorkspace.openSession(sid('manual'))
     else if (kind === 'panel') b.layout.selectPanel('other-panel' as MainPanelId)
     else await b.ctx.fiber.dispose()
-    expect(b.workspaces.initializeDefault.mock.calls[0]![0]?.aborted).toBe(true)
-    pending.resolve(workspace('default'))
+    pending.resolve(sid('late'))
     await setImmediate()
-    expect(b.sessions.create).not.toHaveBeenCalled()
     expect(b.sessions.retain.mock.calls.map(args => args[0])).toEqual(kind === 'session' ? [sid('manual')] : [])
+    expect(b.workspaces.initializeDefault).not.toHaveBeenCalled()
     expect(b.notify).not.toHaveBeenCalled()
+    expect(warning).not.toHaveBeenCalled()
   })
 
-  it.each(['session', 'panel', 'disposal'] as const)('suppresses a startup directory failure after %s navigation', async (kind) => {
-    const pending = Promise.withResolvers<WorkspaceView>()
-    const b = bench({ workspaces: workspaceState(), sessions: sessionState(), configureWorkspaces: (workspaces) => {
-      workspaces.initializeDefault.mockReturnValueOnce(pending.promise)
-    } })
-    if (kind === 'session') b.uiWorkspace.openSession(sid('manual'))
-    else if (kind === 'panel') b.layout.selectPanel('other-panel' as MainPanelId)
-    else await b.ctx.fiber.dispose()
-    pending.reject(new Error('late failure'))
-    await setImmediate()
-    expect(b.sessions.create).not.toHaveBeenCalled()
-    expect(b.notify).not.toHaveBeenCalled()
-  })
-
-  it.each([false, true])('reports Session failure without a directory error and retains the Workspace (superseded: %s)', async (superseded) => {
+  it.each([false, true])('reports a standalone creation failure once without retaining a Session (superseded: %s)', async (superseded) => {
     const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const created = Promise.withResolvers<SessionId>()
-    const b = bench({ workspaces: workspaceState(), sessions: sessionState(), configureWorkspaces: (workspaces) => {
-      workspaces.initializeDefault.mockImplementationOnce(async () => {
-        const item = workspace('default')
-        workspaces.list.set(workspaceState([item]))
-        return item
-      })
-    }, configureSessions: (sessions) => { sessions.create.mockReturnValueOnce(created.promise) } })
-    await vi.waitFor(() => { expect(b.sessions.create).toHaveBeenCalledOnce() })
+    const b = bench({ configureSessions: (sessions) => { sessions.create.mockReturnValueOnce(created.promise) } })
+    b.sessions.list.set(sessionState())
+    b.workspaces.list.set(workspaceState())
+    await vi.waitFor(() => { expect(b.sessions.create).toHaveBeenCalledExactlyOnceWith({ standalone: true }) })
     if (superseded) b.layout.selectPanel('other-panel' as MainPanelId)
     const failure = new Error('session failed')
     created.reject(failure)
-    await vi.waitFor(() => {
-      expect(warning).toHaveBeenCalledExactlyOnceWith('initial Session restoration failed:', failure)
-    })
-    expect(b.workspaces.list.getSnapshot().items).toEqual([workspace('default')])
+    await vi.waitFor(() => { expect(warning).toHaveBeenCalledExactlyOnceWith('initial Session restoration failed:', failure) })
+    expect(b.workspaces.initializeDefault).not.toHaveBeenCalled()
     expect(b.notify).not.toHaveBeenCalled()
     expect(b.sessions.retain).not.toHaveBeenCalled()
   })
@@ -1606,10 +1617,15 @@ describe('UiWorkspaceService', () => {
     ])
   })
 
-  it('settles empty startup without creating a Session on later catalog updates', () => {
-    const b = bench({ sessions: sessionState(), workspaces: workspaceState() })
-    b.workspaces.list.set(workspaceState([workspace('a')]))
+  it('creates one standalone Session when the Workspace catalog settles before the Session list', async () => {
+    const b = bench({ sessions: sessionState([], 'pending'), workspaces: workspaceState() })
     expect(b.sessions.create).not.toHaveBeenCalled()
+    b.sessions.list.set(sessionState())
+    await vi.waitFor(() => { expect(b.sessions.retain).toHaveBeenCalledOnce() })
+    b.workspaces.list.set(workspaceState([workspace('a')]))
+    await setImmediate()
+    expect(b.sessions.create).toHaveBeenCalledExactlyOnceWith({ standalone: true })
+    expect(b.workspaces.initializeDefault).not.toHaveBeenCalled()
   })
 
   it('clears a selected blank archived by a catalog update without reconnecting', () => {

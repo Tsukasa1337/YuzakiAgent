@@ -105,6 +105,9 @@
             name: '@deepseek-ai/dsh-tool-todo'
             config:
               allowParallelInProgress: true
+              reminder:
+                enabled: true
+                beforeTurnEnd: true
           - id: tool-web
             name: '@deepseek-ai/dsh-tool-web'
             config:

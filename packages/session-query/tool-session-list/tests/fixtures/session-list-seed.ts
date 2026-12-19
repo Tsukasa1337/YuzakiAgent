@@ -43,6 +43,7 @@ export async function apply(ctx: Context): Promise<void> {
     await table.put(workspaceId, {
       path: cwd,
       title: 'List fixture',
+      icon: 'folder',
       sessionIds: [alpha.id, SessionId('list-beta'), SessionId('list-archived')],
       createdAt: '2000-01-01T00:00:00.000Z',
       updatedAt: '2000-01-02T00:00:00.000Z',
@@ -50,6 +51,7 @@ export async function apply(ctx: Context): Promise<void> {
     await table.put(emptyId, {
       path: emptyPath,
       title: 'Empty workspace',
+      icon: 'folder',
       sessionIds: [],
       createdAt: '2000-01-03T00:00:00.000Z',
       updatedAt: '2000-01-04T00:00:00.000Z',

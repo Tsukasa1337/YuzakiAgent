@@ -19,7 +19,7 @@ export function configPathOf(root) {
 }
 
 export function redteamRoot() {
-  const home = process.env.DSH_HOME || join(homedir(), '.dsh')
+  const home = process.env.YUZAKI_HOME || process.env.DSH_HOME || join(homedir(), '.yuzaki-agent')
   return join(home, 'redteam')
 }
 

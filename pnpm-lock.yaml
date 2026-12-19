@@ -1007,6 +1007,9 @@ importers:
       '@deepseek-ai/dsh-jobs':
         specifier: workspace:*
         version: link:../../packages/jobs/jobs
+      '@deepseek-ai/dsh-official-bundles':
+        specifier: workspace:*
+        version: link:../../packages/util/official-bundles
       '@deepseek-ai/dsh-plugin-manager':
         specifier: workspace:*
         version: link:../../packages/boot/plugin-manager
@@ -3568,6 +3571,9 @@ importers:
       '@deepseek-ai/dsh-app-cast':
         specifier: workspace:*
         version: link:../../computer-use/app-cast
+      '@deepseek-ai/dsh-billion-context-ui':
+        specifier: workspace:*
+        version: link:../../../thirdparty/billion-context-ui
       '@deepseek-ai/dsh-client-connection':
         specifier: workspace:*
         version: link:../../client/connection
@@ -3844,6 +3850,12 @@ importers:
       '@deepseek-ai/dsh-device-hub':
         specifier: workspace:*
         version: link:../../host/device-hub
+      '@deepseek-ai/dsh-experimental-client-ui-cot-translation':
+        specifier: workspace:*
+        version: link:../../experimental/client-ui-cot-translation
+      '@deepseek-ai/dsh-experimental-client-ui-forge':
+        specifier: workspace:*
+        version: link:../../experimental/client-ui-forge
       '@deepseek-ai/dsh-file-reference':
         specifier: workspace:*
         version: link:../../context/file-reference
@@ -4928,9 +4940,6 @@ importers:
       '@deepseek-ai/dsh-client-ui-conversation':
         specifier: workspace:*
         version: link:../ui-conversation
-      '@deepseek-ai/dsh-client-ui-primitives':
-        specifier: workspace:*
-        version: link:../ui-primitives
       '@deepseek-ai/dsh-client-ui-renderer':
         specifier: workspace:*
         version: link:../ui-renderer
@@ -4940,9 +4949,6 @@ importers:
       '@deepseek-ai/dsh-client-ui-slots':
         specifier: workspace:*
         version: link:../ui-slots
-      '@deepseek-ai/dsh-client-ui-theme':
-        specifier: workspace:*
-        version: link:../ui-theme
       '@testing-library/react':
         specifier: ^16.3.3
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.2))(@types/react@19.3.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -19258,12 +19264,30 @@ importers:
 
   packages/redteam/redteam:
     dependencies:
+      '@deepseek-ai/dsh-billion-context':
+        specifier: workspace:*
+        version: link:../../../thirdparty/billion-context
+      '@deepseek-ai/dsh-experimental-forge':
+        specifier: workspace:*
+        version: link:../../experimental/forge
+      '@deepseek-ai/dsh-experimental-forge-github':
+        specifier: workspace:*
+        version: link:../../experimental/forge-github
+      '@deepseek-ai/dsh-experimental-forge-session':
+        specifier: workspace:*
+        version: link:../../experimental/forge-session
       '@deepseek-ai/dsh-experimental-tool-worktree':
         specifier: workspace:*
         version: link:../../experimental/tool-worktree
+      '@deepseek-ai/dsh-experimental-translator':
+        specifier: workspace:*
+        version: link:../../experimental/translator
       '@deepseek-ai/dsh-experimental-worktree':
         specifier: workspace:*
         version: link:../../experimental/worktree
+      '@deepseek-ai/dsh-forge-gitlab':
+        specifier: workspace:*
+        version: link:../../experimental/forge-gitlab
       '@deepseek-ai/dsh-tools':
         specifier: workspace:*
         version: link:../../core/tools
@@ -23635,6 +23659,9 @@ importers:
       '@deepseek-ai/dsh-tool-registry-native':
         specifier: workspace:*
         version: link:../../core/tool-registry-native
+      '@deepseek-ai/dsh-tool-registry-ptc':
+        specifier: workspace:*
+        version: link:../../core/tool-registry-ptc
       '@deepseek-ai/dsh-tool-testkit':
         specifier: workspace:*
         version: link:../../test-support/tool-testkit
@@ -24211,6 +24238,9 @@ importers:
       '@deepseek-ai/dsh-brand':
         specifier: workspace:*
         version: link:../../util/brand
+      '@deepseek-ai/dsh-home-paths':
+        specifier: workspace:*
+        version: link:../../util/home-paths
       '@deepseek-ai/schemastery':
         specifier: link:../../../vendor/schemastery
         version: link:../../../vendor/schemastery
@@ -24737,6 +24767,10 @@ importers:
       '@deepseek-ai/schemastery':
         specifier: link:../../vendor/schemastery
         version: link:../../vendor/schemastery
+
+  thirdparty/billion-context: {}
+
+  thirdparty/billion-context-ui: {}
 
   vendor/cordis:
     dependencies:

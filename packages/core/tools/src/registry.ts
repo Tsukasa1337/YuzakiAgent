@@ -37,6 +37,15 @@ export interface ToolRegistry {
    */
   get(name: string, scope?: ScopeKey): ToolDefinition | undefined
   /**
+   * Check availability including program bindings. Registries without program
+   * bindings may omit this method; callers then check `get()` instead.
+   * @param name - tool or program entry name.
+   * @param scope - viewing scope; omission selects the unscoped view.
+   * @returns whether a callable entry exposes this name directly or as a binding.
+   * @throws ToolCompositionError when the deciding scope has conflicting definitions or an inclusion cycles.
+   */
+  has?(name: string, scope?: ScopeKey): boolean
+  /**
    * List the entries a scope sees. A registry lists every definition of a name
    * that has several, so a registry that includes it decides that name in its
    * own place. `get()` throws for such a name; `ctx.tools.getAll()` resolves

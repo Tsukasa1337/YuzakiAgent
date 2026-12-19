@@ -51,6 +51,7 @@ kind: "package-reference"
 |---|---|---|
 | `allowParallelInProgress` | 必填 | 是否允许多个 todo 同时处于 `in_progress`；同时选择模型描述中的活跃状态条款 |
 | `reminder.enabled` | `false` | 是否在获准模型步骤中注入过时列表更新提醒 |
+| `reminder.beforeTurnEnd` | `false` | 在正常轮次结束前请求一次状态核对；要求启用提醒 |
 | `reminder.intervalSteps` | `64` | Todo 写入或已交付提醒与下一次提醒之间的 assistant 消息数 |
 | `reminder.maxReminderChars` | `16384` | 一条完整模型可见提醒的字符上限 |
 
@@ -63,6 +64,13 @@ agent 每次更新都发送完整列表；新列表替换旧列表，因此没�
 ### 单一所有者
 
 任务列表属于创建它的那一个 agent 会话——subagent 与其他 agent 各自维护自己的列表，不存在跨 agent 共享列表的方式。来自 agent 会话之外的调用会被拒绝，因此 agent 会得知更新失败，而不是被静默丢弃。如果你需要多个 agent 共享同一份列表，本包不提供该能力。
+
+<a id="end-of-turn-reconciliation"></a>
+### 轮次结束前的状态核对
+
+同时启用 `reminder.enabled` 和 `reminder.beforeTurnEnd` 后，如果正常文本回复即将结束轮次，而本轮写入的待办列表仍有未完成项，系统会追加一次请求，让模型核对状态。模型必须通过 `todo_write` 记录已经验证的完成情况；受阻、失败、等待或未经验证的任务保持未完成。提醒只要求维护列表，不要求继续实施或重复最终答复，并沿用周期性提醒的字符上限。
+
+该提醒以 `source.beforeTurnEnd: true` 写入日志。重放该消息可保留每轮最多一次的限制，包括从检查点恢复的情况；替换列表不会重置此限制。取消、流式请求失败、输出 token 达到上限、工具主动结束轮次或 `todo_write` 被限制时，不触发此提醒。后续轮次没有写入自己的待办列表时，不会重新打开旧列表。这仍是建议性机制：模型不更新列表时，列表可以保持未完成。
 
 ### 建议性提醒的触发与重置规则
 
@@ -193,7 +201,7 @@ Current todo list:
 - **仅单一所有者作用域**——列表属于唯一调用 agent 会话；subagent、共享与 swarm 作用域是有意设置的限制，非 agent 调用方会被拒绝。
 - **条目形状刻意保持最小**——`content` 加三态 `status`；整表替换不需要稳定 id、优先级或 active-form 字段。
 - **整表替换是唯一操作**——没有部分更新、没有回读工具、没有逐项编辑；模型每次调用都必须重新发送完整列表。
-- **提醒仅提供建议且默认关闭**——默认 `reminder.enabled: false`；启用后，仅在写入未完成 `todo/write` 并经过 `intervalSteps` 条 assistant 消息后给出建议，不会主动触发首次建表、阻止最终回答，也不会据此判定任务已完成，并且可能省略活跃交界以外的条目。
+- **提醒仅提供建议且默认关闭**——默认 `reminder.enabled: false`；启用后，在配置的间隔到期或轮次结束前建议更新，不会主动触发首次建表或据此判定任务已完成，并且可能省略活跃交界以外的条目。
 
 <a id="dev-note"></a>
 ### 开发备注

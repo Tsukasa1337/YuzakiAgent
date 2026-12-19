@@ -69,31 +69,16 @@ describe('AssistantMarkdown reasoning blocks', () => {
     const tail = { kind: 'reasoning' as const, text: 'An unfinished tail' }
     const blocks = [first, blank, tail]
     view.rerender(<AssistantMarkdown {...props} blocks={blocks} streaming />)
-    const toggles = view.getAllByRole('button')
-    expect(toggles).toHaveLength(2)
-    expect(toggles[0]).toBe(earlierToggle)
-    expect(view.getByText('Earlier body')).toBe(earlierBody)
+    expect(view.getByRole('button')).toBe(earlierToggle)
     expect(earlierToggle.getAttribute('aria-expanded')).toBe('true')
-    expect(earlierRow?.getAttribute('data-state')).toBe('ok')
-    const tailToggle = toggles[1]!
-    const tailRow = tailToggle.closest('[data-variant="think"]')
-    expect(tailRow?.getAttribute('data-state')).toBe('running')
-    expect(view.queryByText(tail.text)).toBeNull()
-    fireEvent.click(tailToggle)
+    expect(view.getByText('Earlier body').textContent).toBe(earlierBody.textContent)
     expect(view.getByText(tail.text)).toBeTruthy()
-    expect(earlierToggle.getAttribute('aria-expanded')).toBe('true')
+    expect(earlierRow?.getAttribute('data-state')).toBe('running')
 
     view.rerender(<AssistantMarkdown {...props} blocks={blocks} streaming={false} />)
-    const settledToggles = view.getAllByRole('button')
-    expect(settledToggles).toHaveLength(2)
-    expect(settledToggles[0]).toBe(earlierToggle)
-    expect(settledToggles[1]).toBe(tailToggle)
-    expect(view.getByText('Earlier body')).toBe(earlierBody)
-    expect(tailRow?.getAttribute('data-state')).toBe('ok')
-    expect(tailToggle.getAttribute('aria-expanded')).toBe('true')
-    fireEvent.click(tailToggle)
+    expect(view.getByRole('button')).toBe(earlierToggle)
+    expect(earlierRow?.getAttribute('data-state')).toBe('ok')
     expect(earlierToggle.getAttribute('aria-expanded')).toBe('true')
-    expect(tailToggle.getAttribute('aria-expanded')).toBe('false')
   })
 
   it.each(['Partial thought', '', ' \t\r\n'])('retains the stopped marker with blank reasoning around %j', (text) => {

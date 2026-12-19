@@ -1,3 +1,19 @@
+/* The single bundled bold face also serves components requesting lighter weights. */
+@font-face {
+  font-family: 'Yuzaki Mono';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url(./JetBrainsMono-Bold.ttf) format('truetype');
+}
+
+@font-face {
+  font-family: 'Yuzaki CJK';
+  font-weight: 700;
+  font-variation-settings: 'wght' 700;
+  src: local('Noto Sans SC'), local('Microsoft YaHei UI Bold'), local('Microsoft YaHei Bold'), local('PingFang SC Semibold'), local('Noto Sans CJK SC Bold');
+}
+
 /* Montserrat; SIL Open Font License in Montserrat-OFL.txt. */
 @font-face {
   font-family: 'Montserrat';

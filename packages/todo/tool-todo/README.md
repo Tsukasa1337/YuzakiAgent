@@ -51,6 +51,7 @@ Choose it when one agent session should own the task list and whole-list updates
 |---|---|---|
 | `allowParallelInProgress` | required | Whether several todos may be `in_progress` at once; also selects the active-status clause of the model description |
 | `reminder.enabled` | `false` | Whether to inject stale-list update reminders on accepted model steps |
+| `reminder.beforeTurnEnd` | `false` | Request one reconciliation before a normal turn ends; requires reminders enabled |
 | `reminder.intervalSteps` | `64` | Assistant messages between a Todo write or delivered reminder and the next reminder |
 | `reminder.maxReminderChars` | `16384` | Character cap for one complete model-visible reminder |
 
@@ -63,6 +64,13 @@ The agent sends the ENTIRE list on every update; the new list replaces the previ
 ### Single owner
 
 The task list belongs to the one agent session that created it — subagents and other agents each keep their own list, and there is no way to share a list between agents. A call from outside an agent session is rejected, so the agent learns the update failed instead of silently writing nowhere. If you need a list shared across agents, this package does not provide it.
+
+<a id="end-of-turn-reconciliation"></a>
+### End-of-turn reconciliation
+
+With both `reminder.enabled` and `reminder.beforeTurnEnd` enabled, a normal text reply that would end a turn with unfinished todos written in that turn receives one additional request to reconcile their status. The model must use `todo_write` to record verified completion; blocked, failed, waiting, or unverified work stays unfinished. The reminder requests list maintenance only, not additional implementation or a repeated final answer. It uses the same character limit as periodic reminders.
+
+The delivery is logged with `source.beforeTurnEnd: true`. Replaying that message preserves the once-per-turn limit, including after a checkpoint restore. A replacement list does not reset this limit. Cancellation, failed streams, output-token limits, tool-concluded turns, and a restricted `todo_write` do not trigger it. A later turn without its own Todo write does not reopen the old list. This is advisory: a model that does not update the list can still leave it unfinished.
 
 ### Advisory reminder trigger and reset rules
 
@@ -163,7 +171,7 @@ Append-only; newly visible content follows the reusable request prefix and does 
 
 #### What the model sees
 
-Only when `reminder.enabled` is `true` and the interval expires, the next accepted request receives one retained user-role message. `<items>` contains complete lines from the latest Todo list, one originally numbered `[status]` line per item with JSON-quoted content. If the full message exceeds `reminder.maxReminderChars`, the excerpt centers on the last completed and first unfinished items and includes the exact marker `[todo items outside this excerpt omitted; rebuild or clear the list instead of guessing their contents]`.
+When `reminder.enabled` is `true` and the interval expires, the next accepted request receives one retained user-role message. `<items>` contains complete lines from the latest Todo list, one originally numbered `[status]` line per item with JSON-quoted content. If the full message exceeds `reminder.maxReminderChars`, the excerpt centers on the last completed and first unfinished items and includes the exact marker `[todo items outside this excerpt omitted; rebuild or clear the list instead of guessing their contents]`.
 
 ##### Reminder template
 
@@ -193,7 +201,7 @@ These limits define when the tool or its optional reminder is a poor fit. They a
 - **Single-owner scope only** — the list belongs to the one calling agent session; subagent, shared, and swarm scopes are a deliberate cut, and a non-agent caller is rejected.
 - **The item shape is deliberately minimal** — `content` plus three-state `status`; whole-list replacement needs no stable id, priority, or active-form fields.
 - **Whole-list replacement is the only operation** — no partial updates, no read-back tool, and no per-item edits; the model must resend the entire list each call.
-- **Reminders are advisory and opt-in** — disabled by default (`reminder.enabled: false`); when enabled, reminders only suggest updates after an unfinished `todo/write` and `intervalSteps` assistant messages, never force first-list creation, block final answers, or certify completion, and may omit items outside the active excerpt boundary.
+- **Reminders are advisory and opt-in** — disabled by default (`reminder.enabled: false`); when enabled, reminders suggest updates on the configured interval or before turn end, never force first-list creation or certify completion, and may omit items outside the active excerpt boundary.
 
 <a id="dev-note"></a>
 ### Dev Note

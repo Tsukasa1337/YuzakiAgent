@@ -33,6 +33,8 @@ Start the GUI, open your browser, and start talking to the agent. The flags fine
 
 [Agent Teams UI](../../client/ui-agent-team/README.md) loads with this bundle. Enable it per Session in the model and reasoning menu; shared tasks open below the member tree from the Subagent control.
 
+The standard agent preset enables periodic Todo reminders and [end-of-turn reconciliation](../../todo/tool-todo/README.md#end-of-turn-reconciliation), so omitted completion writes can be corrected before the turn closes.
+
 ### Starting the Web GUI
 
 ```sh

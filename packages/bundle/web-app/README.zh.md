@@ -33,6 +33,8 @@ kind: "package-bundle"
 
 [Agent Teams UI](../../client/ui-agent-team/README.zh.md) 随本 bundle 加载。在模型与推理等级菜单中按 Session 开启；通过 Subagent 控件打开成员树，下方显示共享任务。
 
+标准 agent 预设启用周期性 Todo 提醒及[轮次结束前的状态核对](../../todo/tool-todo/README.zh.md#end-of-turn-reconciliation)，让遗漏的完成状态写入有机会在轮次结束前得到纠正。
+
 ### 启动 Web GUI
 
 ```sh

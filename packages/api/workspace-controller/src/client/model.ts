@@ -118,10 +118,11 @@ export class ClientWorkspaceModel implements WorkspaceFollowSink {
    * Rename a Workspace and merge the unary result immediately.
    * @param workspaceId - target Workspace.
    * @param title - new display title.
+   * @param icon - optional new label icon.
    * @returns generated Remote result.
    */
-  async rename(workspaceId: WorkspaceId, title: string): Promise<RemoteResult<WorkspaceValue>> {
-    const result = await this.remote.rename({ workspaceId, title })
+  async rename(workspaceId: WorkspaceId, title: string, icon?: WorkspaceCreateRequest['icon']): Promise<RemoteResult<WorkspaceValue>> {
+    const result = await this.remote.rename({ workspaceId, title, ...icon === undefined ? {} : { icon } })
     if (result.ok) this.upsert(result.value.workspace)
     return result
   }

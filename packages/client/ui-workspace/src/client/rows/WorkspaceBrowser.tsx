@@ -13,7 +13,7 @@ import {
   IconChevronsUpDownOutlineRegular, IconClockOutlineRegular, IconCloseFillRegular,
   IconFlatListOutlineRegular, IconFolderCloseRegular, IconProjectAddOutlineRegular,
   IconQueueOutlineRegular, IconSearchOutlineRegular, IconSlidersTwoOutlineRegular,
-  IconWorkspaceTreeOutlineRegular, Menu, Tooltip,
+  IconTriangleRightFillRegular, IconWorkspaceTreeOutlineRegular, Menu, Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {
   SessionListState, SessionSearchResultItem,
@@ -542,6 +542,7 @@ function SessionTree({
         style={{ '--dsh-workspace-indent': `${depth * 12}px` } as CSSProperties}
         className={clsx(
           css.groupSection,
+          workspaceId === undefined && css.ungroupedSection,
           workspaceMarker === 'before' && css.workspaceDropBefore,
           workspaceMarker === 'after' && css.workspaceDropAfter,
         )}
@@ -573,20 +574,35 @@ function SessionTree({
             }
           }}
       >
-        <GroupProjectRow
-          newShortcut={shortcuts.find(row => row.id === 'session.new')}
-          group={group}
-          renderFactorySlot={renderFactorySlot} useContextMenu={useContextMenu} useContextMenuOpener={useContextMenuOpener}
-          useWorkspaceAccess={useWorkspaceAccess}
-          containsCurrentDescendant={currentAncestors.has(group.key)}
-          home={home}
-          t={t}
-          parents={parents}
-          dropWatermarks={dropWatermarks}
-          setGroupExpanded={setGroupExpanded}
-          startSession={startSession}
-          drag={workspaceDragProps}
-        />
+        {workspaceId === undefined
+          ? (
+            <button
+              type="button"
+              className={css.categoryHeader}
+              data-row-key={`workspace:${group.key}`}
+              aria-expanded={group.expanded}
+              onClick={() => { setGroupExpanded(group.key, !group.expanded) }}
+            >
+              <IconTriangleRightFillRegular size={10} className={clsx(css.categoryArrow, group.expanded && css.categoryArrowOpen)} />
+              <span>{t('group.ungrouped')}</span>
+            </button>
+          )
+          : (
+            <GroupProjectRow
+              newShortcut={shortcuts.find(row => row.id === 'session.new')}
+              group={group}
+              renderFactorySlot={renderFactorySlot} useContextMenu={useContextMenu} useContextMenuOpener={useContextMenuOpener}
+              useWorkspaceAccess={useWorkspaceAccess}
+              containsCurrentDescendant={currentAncestors.has(group.key)}
+              home={home}
+              t={t}
+              parents={parents}
+              dropWatermarks={dropWatermarks}
+              setGroupExpanded={setGroupExpanded}
+              startSession={startSession}
+              drag={workspaceDragProps}
+            />
+          )}
         {childRows.length > 0 && (
           <div role="group">
             {childRows}

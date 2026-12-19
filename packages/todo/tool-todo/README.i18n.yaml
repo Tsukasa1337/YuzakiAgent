@@ -21,14 +21,17 @@
   en: c964ee10289fcd21
   zh: 4c1e68220906eb06
 /deepseek-ai-dsh-tool-todo/use-this-package/minimal-configuration:
-  en: db11d37851103b89
-  zh: 5fbd38a808cca8bc
+  en: b772a4d52ae6a53f
+  zh: 574718c6e7f28ad3
 /deepseek-ai-dsh-tool-todo/use-this-package/what-each-call-does:
   en: 415a6775984f539d
   zh: 04e6f16e7c81b8ba
 /deepseek-ai-dsh-tool-todo/use-this-package/single-owner:
-  en: 801812cfe868b4e4
-  zh: f20f44ca9c49e3e9
+  en: e17e91536c06f50f
+  zh: 91e89a8e766e01c6
+/deepseek-ai-dsh-tool-todo/use-this-package/end-of-turn-reconciliation:
+  en: 8d1f6628f8f1dbff
+  zh: d4988264993ebbfe
 /deepseek-ai-dsh-tool-todo/use-this-package/advisory-reminder-trigger-and-reset-rules:
   en: 813ce6bc0811f79f
   zh: 12f122480d16b30a
@@ -84,7 +87,7 @@
   en: 1ec8079e7c6e6729
   zh: 88847d11bbb40273
 /deepseek-ai-dsh-tool-todo/model-experience/stale-list-reminder-snapshot/what-the-model-sees:
-  en: d96245e9c34f8f60
+  en: 26b469a8799f3ba1
   zh: a4adb106e77d9df4
 /deepseek-ai-dsh-tool-todo/model-experience/stale-list-reminder-snapshot/what-the-model-sees/reminder-template:
   en: 40f35e41e9098d86
@@ -96,8 +99,8 @@
   en: f25da9474b46eac0
   zh: d5bad8a5aae35a6e
 /deepseek-ai-dsh-tool-todo/known-limitations-and-deferred-work:
-  en: d553bef76bc0fc38
-  zh: cb95d89571ad8cf5
+  en: 4f3529292b8a3a94
+  zh: ea55bb0f145ece94
 /deepseek-ai-dsh-tool-todo/known-limitations-and-deferred-work/dev-note:
   en: b840d295e99be047
   zh: 8e6c7d13d7df6001

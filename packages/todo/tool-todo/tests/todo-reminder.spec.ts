@@ -1,4 +1,4 @@
-import { describe, expect, it, onTestFinished } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import AgentRegistry, { agentEvents } from '@deepseek-ai/dsh-agent'
 import type { Agent, PreStepDecision } from '@deepseek-ai/dsh-agent'
@@ -21,6 +21,7 @@ import type { Session as SessionInterface } from '@deepseek-ai/dsh-session'
 import { Session } from '@deepseek-ai/dsh-session-store'
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
+import { PtcToolRegistry } from '@deepseek-ai/dsh-tool-registry-ptc'
 import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import * as ToolTodo from '@deepseek-ai/dsh-tool-todo'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
@@ -185,6 +186,7 @@ describe('Todo update reminder scheduling', () => {
       allowParallelInProgress: true,
       reminder: {
         enabled: false,
+        beforeTurnEnd: false,
         intervalSteps: 64,
         maxReminderChars: 16 * 1024,
       },
@@ -338,6 +340,34 @@ describe('Todo update reminder scheduling', () => {
     expect(decision.messages).toHaveLength(1)
   })
 
+  it('restores the once-per-turn reconciliation limit from a checkpoint and delivered-message suffix', async () => {
+    const ctx = await directHarness({ enabled: true, beforeTurnEnd: true })
+    const original = await createUnpublishedSession(ctx, { id: SessionId('turn-reminder-checkpoint') })
+    original.append('turn/start', { turn: 1 })
+    original.append('todo/write', { todos: [{ content: 'Blocked work', status: 'pending' }] })
+    const checkpoint = checkpointRowsOf(ctx, original)
+    original.append('user/message', createUserMessage({
+      content: [{ type: 'text', text: 'Reconcile the list.' }],
+      source: { kind: 'todo-reminder', beforeTurnEnd: true, form: 'snapshot', sections: [{ name: 'todo-reminder', text: 'Reconcile the list.' }] },
+    }), { surfaceOp: 'append' })
+    original.append('assistant/message', {
+      turn: 1, step: 1,
+      message: createAssistantMessage({ content: [{ type: 'text', text: 'Still blocked.' }], source: { provider: 'mock', model: 'mock' } }),
+      stream: [{ type: 'chunk', time: 0, chunk: { type: 'finish', reason: { kind: 'stop' } } }],
+    }, { surfaceOp: 'append' })
+    const restored = restoreCheckpoint(ctx, checkpoint, logOf(original))
+    expect(restored.checkpoint.todoReminder).toEqual(checkpointRowsOf(ctx, original).todoReminder)
+    const cold = restoredSession(ctx, SessionId('turn-reminder-cold'), original.snapshotEvents(), checkpoint)
+    const steer = vi.fn()
+    const owner = { ...sessionAgent(cold), steer }
+    await agentEvents(ctx, owner).serial('agent/turn-stopping', { turn: 1, signal: new AbortController().signal })
+    expect(steer).not.toHaveBeenCalled()
+
+    const oldCheckpoint = { ...checkpoint, todoReminder: { ...checkpoint.todoReminder!, ver: 1 } }
+    expect(restoreCheckpoint(ctx, oldCheckpoint, logOf(original)).checkpoint.todoReminder)
+      .toEqual(checkpointRowsOf(ctx, original).todoReminder)
+  })
+
   it('centers a bounded excerpt on the completed-to-unfinished transition', async () => {
     const boundary = [
       '3. [completed] "just finished"',
@@ -489,6 +519,42 @@ describe('Todo update reminder scheduling', () => {
     controller.abort()
     expect(await propose(ctx, sessionAgent(await due(ctx), 'aborted'), controller.signal))
       .toEqual({ kind: 'enter', messages: [] })
+  })
+
+  it('recognizes PTC bindings while honoring scoped restrictions and native allow lists', async () => {
+    const ctx = await loopHarness({ enabled: true, beforeTurnEnd: true, intervalSteps: 1 })
+    const agent = await ctx.agentLoop.create(SessionId('ptc-todo'), { provider: 'mock', model: 'mock' })
+    const unmountRoot = new PtcToolRegistry(agent.ctx, { name: 'run_code' }).mountRoot()
+    const steer = vi.spyOn(agent, 'steer').mockImplementation(() => {})
+    agent.session.append('turn/start', { turn: 1 })
+    agent.session.append('todo/write', { todos: [{ content: 'Finish work', status: 'in_progress' }] })
+    agent.session.append('assistant/message', {
+      turn: 1, step: 1,
+      message: createAssistantMessage({ content: [{ type: 'text', text: 'Done.' }], source: { provider: 'mock', model: 'mock' } }),
+      stream: [{ type: 'chunk', time: 0, chunk: { type: 'finish', reason: { kind: 'stop' } } }],
+    }, { surfaceOp: 'append' })
+    expect(ctx.tools.get('todo_write', agent)).toBeUndefined()
+    expect(ctx.tools.has('run_code', agent)).toBe(true)
+    expect(ctx.tools.has('todo_write', agent)).toBe(true)
+    expect(ctx.tools.has('missing', agent)).toBe(false)
+    const entered = await propose(ctx, agent)
+    expect(entered.kind === 'enter' && entered.messages.length).toBe(1)
+    await agentEvents(ctx, agent).serial('agent/turn-stopping', { turn: 1, signal: new AbortController().signal })
+    expect(steer).toHaveBeenCalledTimes(1)
+
+    const liftRestriction = agent.ctx.tools.restrict({ deny: ['todo_write'] })
+    expect(ctx.tools.has('todo_write', agent)).toBe(false)
+    expect(await propose(ctx, agent)).toEqual({ kind: 'enter', messages: [] })
+    await agentEvents(ctx, agent).serial('agent/turn-stopping', { turn: 1, signal: new AbortController().signal })
+    expect(steer).toHaveBeenCalledTimes(1)
+
+    liftRestriction()
+    unmountRoot()
+    await agent.ctx.plugin(NativeToolRegistry, { allow: [] })
+    expect(ctx.tools.has('todo_write', agent)).toBe(false)
+    expect(await propose(ctx, agent)).toEqual({ kind: 'enter', messages: [] })
+    await agentEvents(ctx, agent).serial('agent/turn-stopping', { turn: 1, signal: new AbortController().signal })
+    expect(steer).toHaveBeenCalledTimes(1)
   })
 
   it('removes its reminder listeners on disposal', async () => {

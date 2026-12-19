@@ -791,3 +791,18 @@
 .embeddedBody[data-content-phase='settling'] :where(:scope, *) .composerSeat {
   visibility: hidden;
 }
+
+:global(html[data-wallpaper]) .root {
+  background-image: linear-gradient(color-mix(in srgb, var(--dsw-alias-bg-base) 48%, transparent), color-mix(in srgb, var(--dsw-alias-bg-base) 48%, transparent)), var(--yuzaki-wallpaper);
+  background-size: cover;
+  background-position: center;
+  isolation: isolate;
+}
+:global(html[data-wallpaper]) .root::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  backdrop-filter: blur(var(--yuzaki-wallpaper-blur, 8px));
+}

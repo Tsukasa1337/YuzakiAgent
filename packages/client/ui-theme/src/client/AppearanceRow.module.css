@@ -58,3 +58,17 @@
   background: var(--dsw-alias-appearance-selected-fill);
   border-color: var(--dsw-alias-appearance-selected-border);
 }
+
+.wallActions { display: flex; flex-wrap: wrap; gap: 8px; }
+.wallActions button { font: inherit; color: inherit; background: var(--dsw-alias-bg-module-platform); border: 0; border-radius: var(--dsw-radius-sm); padding: 8px 14px; cursor: pointer; }
+.wallActions button:disabled { opacity: .45; cursor: default; }
+.wallRange { display: block; width: 100%; margin: 8px 0; accent-color: var(--dsw-alias-state-business-primary); }
+@media (prefers-reduced-motion: no-preference) {
+  .wallActions button { transition: transform 120ms ease-out; }
+  .wallActions button:active:not(:disabled) { transform: scale(.97); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .themeCube { transition: background-color 140ms ease-out, border-color 140ms ease-out, transform 100ms ease-out; }
+  .themeCube:active { transform: scale(.98); }
+}

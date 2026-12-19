@@ -121,6 +121,7 @@ async function bench(access: 'fake' | 'static' = 'fake') {
     operation: (reference: SessionReference) => unknown,
   ) => await operation(retain(target)))
   const fork = vi.fn<ISessions['fork']>(async () => sid('forked'))
+  const createSession = vi.fn(async () => sid('created'))
   const pinSession = vi.fn(async () => undefined)
   const unpinSession = vi.fn(async () => undefined)
   // The Host snapshots the injected hooks derive from and a pin's order write
@@ -147,7 +148,7 @@ async function bench(access: 'fake' | 'static' = 'fake') {
   } as never)
   ctx.provide('sessions', {
     list: { getSnapshot: () => sessionSnapshot, subscribe },
-    create: vi.fn(async () => 'created' as never),
+    create: createSession,
     retain,
     using,
     search,
@@ -170,7 +171,7 @@ async function bench(access: 'fake' | 'static' = 'fake') {
   locale.setLocale('zh')
   ctx.provide('locale', locale)
   return {
-    ctx, slots: ctx.get('slots') as SlotRegistry, locale, create, rename, commands, accessSource,
+    ctx, slots: ctx.get('slots') as SlotRegistry, locale, create, createSession, rename, commands, accessSource,
     whenResourceAccess, stopGuard, status,
     retain, using, selectPanel, search, renameSession, binding, fork, pickDirectory, pinSession, unpinSession,
     workspacesSubscribe, initializeDefault, history, scope, sessionOf,
@@ -277,16 +278,24 @@ describe('ui-workspace apply', () => {
     expect(dispose).toHaveBeenCalledOnce()
   })
 
-  it('reports a default Workspace creation failure through the shared notice overlay', async () => {
+  it('starts without a Workspace and reports an explicit standalone creation failure through the shared notice overlay', async () => {
     const b = await bench()
     onTestFinished(() => b.ctx.fiber.dispose())
-    b.initializeDefault.mockRejectedValueOnce(new Error('denied'))
+    const denied = new Error('denied')
+    b.createSession.mockRejectedValue(denied)
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    onTestFinished(() => { warning.mockRestore() })
     declare(b.slots, 'shell.overlay')
     await b.ctx.plugin({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 })).await()
-    const face = faceOf(entry(b.slots, 'shell.overlay', 'workspace.row-toast')) as RowToastInjected
     await vi.waitFor(() => {
-      expect(face.hooks.toast.getSnapshot()).toMatchObject({ kind: 'defaultWorkspaceFailed' })
+      expect(b.createSession).toHaveBeenCalledExactlyOnceWith({ standalone: true })
+      expect(warning).toHaveBeenCalledWith('initial Session restoration failed:', denied)
     })
+    expect(b.initializeDefault).not.toHaveBeenCalled()
+    const face = faceOf(entry(b.slots, 'shell.overlay', 'workspace.row-toast')) as RowToastInjected
+    expect(face.hooks.toast.getSnapshot()).toBeNull()
+    await expect(b.ctx.uiWorkspace.openStandalone()).rejects.toBe(denied)
+    expect(face.hooks.toast.getSnapshot()).toMatchObject({ kind: 'createFailed', message: 'denied' })
     face.dismissToast()
     expect(face.hooks.toast.getSnapshot()).toBeNull()
   })
@@ -368,6 +377,10 @@ describe('ui-workspace apply', () => {
     onTestFinished(() => b.ctx.fiber.dispose())
     declare(b.slots, 'sidebar.workspaces', 'shell.overlay')
     await b.ctx.plugin({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 })).await()
+    await vi.waitFor(() => { expect(b.retain).toHaveBeenCalledExactlyOnceWith('created', { source: 'mainView', facets: { conversation: true } }) })
+    b.retain.mockClear()
+    b.binding.mockClear()
+    b.using.mockClear()
     const action = sessionMenuActions(b.ctx)
     const toast = faceOf(entry(b.slots, 'shell.overlay', 'workspace.row-toast')) as RowToastInjected
     const menu = b.ctx.contextMenus.resolve({ kind: 'session', value: { sessionId: sid('cold'), displayTitle: 'Cold' } })
@@ -398,6 +411,10 @@ describe('ui-workspace apply', () => {
     onTestFinished(() => b.ctx.fiber.dispose())
     declare(b.slots, 'sidebar.workspaces', 'shell.overlay')
     await b.ctx.plugin({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 })).await()
+    await vi.waitFor(() => { expect(b.retain).toHaveBeenCalledExactlyOnceWith('created', { source: 'mainView', facets: { conversation: true } }) })
+    b.retain.mockClear()
+    b.binding.mockClear()
+    b.using.mockClear()
     const action = sessionMenuActions(b.ctx)
     const toast = faceOf(entry(b.slots, 'shell.overlay', 'workspace.row-toast')) as RowToastInjected
     const writeText = vi.fn(async () => {
@@ -763,6 +780,8 @@ describe('ui-workspace apply', () => {
       new RemoteError('session/migration-required', 'migration required', { sessionId: sid('source') }),
       sid('source'),
     ))
+    await vi.waitFor(() => { expect(b.retain).toHaveBeenCalledExactlyOnceWith('created', { source: 'mainView', facets: { conversation: true } }) })
+    b.retain.mockClear()
     const fork = sessionMenuActions(b.ctx)
     const toast = faceOf(entry(b.slots, 'shell.overlay', 'workspace.row-toast')) as RowToastInjected
 
@@ -894,7 +913,7 @@ describe('ui-workspace apply', () => {
     expect(b.search).toHaveBeenCalledWith('match', signal)
     expect(browser.searchResultLimit).toBe(20)
     await browser.renameWorkspace('ws' as never, 'renamed')
-    expect(b.rename).toHaveBeenCalledWith('ws', 'renamed')
+    expect(b.rename).toHaveBeenCalledWith('ws', 'renamed', undefined)
     await browser.createWorkspace({ path: '/tmp/browser-project' })
     expect(b.create).toHaveBeenCalledWith({ path: '/tmp/browser-project' })
 

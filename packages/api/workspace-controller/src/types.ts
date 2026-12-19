@@ -6,6 +6,7 @@
  */
 
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { WorkspaceIcon } from '@deepseek-ai/dsh-workspace/types'
 import type { SessionActivity, WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
 
 export type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
@@ -21,6 +22,8 @@ export interface WorkspaceView {
   readonly path: string
   /** User-visible title. */
   readonly title: string
+  /** Built-in icon shown to the left of the project title. */
+  readonly icon?: WorkspaceIcon
   /** Sessions accounted to this Workspace in manual order. */
   readonly sessionIds: readonly SessionId[]
   /** ISO-8601 creation instant. */
@@ -76,6 +79,8 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
 /** Existing directory requested for Workspace adoption. */
 export interface WorkspaceCreateRequest {
   readonly path: string
+  /** Label icon for a newly created Workspace; existing registrations keep their icon. */
+  readonly icon?: WorkspaceIcon
 }
 
 /** Created or previously registered Workspace. */
@@ -88,6 +93,8 @@ export interface WorkspaceCreateValue {
 export interface WorkspaceRenameRequest {
   readonly workspaceId: WorkspaceId
   readonly title: string
+  /** Built-in label icon; omitted leaves the current icon unchanged. */
+  readonly icon?: WorkspaceIcon
 }
 
 /** Workspace mutation returning the complete changed row. */

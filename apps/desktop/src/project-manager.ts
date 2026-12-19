@@ -23,12 +23,12 @@ import type { DesktopPaths } from './paths.ts'
 import type { DesktopRelease } from './release.ts'
 import { readDesktopRuntime } from './runtime-tree.ts'
 import { initProfile, readProfileManifest, writeProfileBundles, removeLinkProjections, sanitizeProfile } from '@deepseek-ai/dsh-app-boot'
-import { DESKTOP_RENDERER_BUNDLES } from '@deepseek-ai/dsh-official-bundles'
+import { YUZAKI_DESKTOP_BUNDLES } from '@deepseek-ai/dsh-official-bundles'
 
 const PROJECT_NAME = '@deepseek-ai/dsh-desktop-runtime'
 const DSH_PACKAGE = '@deepseek-ai/dsh'
 const CORE_BUILD_PACKAGE = '@deepseek-ai/dsh-subprocess-local'
-const DESKTOP_BUNDLES = [...DESKTOP_RENDERER_BUNDLES, DESKTOP_HOST_PACKAGE]
+const DESKTOP_BUNDLES = YUZAKI_DESKTOP_BUNDLES
 const WORKSPACE_SETTINGS = 'nodeLinker: hoisted\nautoInstallPeers: false\n'
 function writeJson(path: string, value: unknown): void {
   writeFileSync(path, `${JSON.stringify(value, undefined, 2)}\n`, { mode: 0o600 })
@@ -169,14 +169,10 @@ export function createDevelopmentProjectMetadata(projectDir: string, release: De
   writeFileSync(join(projectDir, 'pnpm-workspace.yaml'), workspaceFile(), { mode: 0o600 })
 }
 
-/** Initialize the desktop profile and retain its private bundle in existing compositions. */
+/** Initialize the desktop profile and replace its bundle list with the app's fixed composition. */
 export function createPluginProfile(projectDir: string): void {
   initProfile(projectDir, DESKTOP_BUNDLES)
   const manifest = readProfileManifest('dsh', projectDir)
-  const bundles = manifest.dsh?.profile?.bundles ?? []
-  if (bundles.includes(DESKTOP_HOST_PACKAGE)) return
-  const hostIndex = bundles.findLastIndex(name => DESKTOP_RENDERER_BUNDLES.includes(name)) + 1
-  writeProfileBundles(projectDir, manifest, [
-    ...bundles.slice(0, hostIndex), DESKTOP_HOST_PACKAGE, ...bundles.slice(hostIndex),
-  ])
+  if (JSON.stringify(manifest.dsh?.profile?.bundles) === JSON.stringify(DESKTOP_BUNDLES)) return
+  writeProfileBundles(projectDir, manifest, [...DESKTOP_BUNDLES])
 }

@@ -1584,6 +1584,51 @@ describe('JsonlSessionPersistence: durability and crash semantics', () => {
 
 
 
+  it('does not retain a decoded log over the plaintext handoff budget', async () => {
+    const m = meta('memo-limit', '/work')
+    await writeLog(ctx.sessionPersistence, m, oneTurnLog())
+    const reader = new Context()
+    try {
+      await reader.plugin(JsonlSessionPersistence, { root, compression: 'none', maxMemoBytes: 1 })
+      const memo: unknown = Reflect.get(reader.sessionPersistence, 'coldLogMemo')
+      if (!(memo instanceof Map)) throw new Error('missing handoff cache')
+      for (let i = 0; i < 2; i++) {
+        expect((await readAll(reader.sessionPersistence, m.id)).events).toEqual(oneTurnLog())
+        expect(memo.get(m.id)).toBeInstanceOf(WeakRef)
+      }
+    } finally { await reader.fiber.dispose() }
+  })
+
+  it('recovers only the empty aborted retry following a legacy stop without truncating later turns', () => {
+    const pos = { turn: 1, step: 1 }
+    const scan = (reason: string, kind: string) => {
+      const rows = [
+        { type: 'turn/start', data: { turn: 1 } },
+        { type: 'step/start', data: pos },
+        { type: 'assistant/message', surfaceOp: 'append', data: {
+          ...pos,
+          message: createMessage({ role: 'assistant', content: [{ type: 'text', text: 'Done' }],
+            source: { kind: 'model', provider: 'mock', model: 'mock' } }),
+          stream: [{ type: 'chunk', time: 2, chunk: { type: 'finish', reason } }],
+        } },
+        { type: 'step/end', data: pos },
+        { type: 'step/start', data: pos },
+        { type: 'assistant/attempt', data: { ...pos, stream: [] } },
+        { type: 'step/end', data: pos },
+        { type: 'turn/end', data: { turn: 1, reason: { kind, reason: { kind: 'user' } } } },
+        { type: 'turn/start', data: { turn: 2 } },
+        { type: 'turn/end', data: { turn: 2, reason: { kind: 'completed' } } },
+      ]
+      const lines = [toHeaderLine(meta('retry'), SessionLogOffset(0)), ...rows.map((row, seq) => ({ ...row, seq, time: seq }))]
+      return scanLog(Buffer.from(lines.map(row => JSON.stringify(row)).join('\n') + '\n')).events
+    }
+    const events = scan('stop', 'aborted')
+    expect(events.slice(4, 7).map(event => event.data)).toMatchObject(Array.from({ length: 3 }, () => ({ turn: 1, step: 2 })))
+    expect(events.at(-1)).toMatchObject({ seq: 9, type: 'turn/end', data: { turn: 2 } })
+    expect(() => scan('stop', 'completed')).toThrow(/step\/start/)
+    expect(() => scan('error', 'aborted')).toThrow(/step\/start/)
+  })
+
   it('an unchanged cold log parses once across an observe-then-resume handoff', async () => {
     const m = meta('memo-handoff', '/work')
     await writeLog(ctx.sessionPersistence, m, oneTurnLog())

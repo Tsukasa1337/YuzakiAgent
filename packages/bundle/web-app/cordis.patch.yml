@@ -475,16 +475,22 @@
     # register into action-cards; its `enabled` field is the Settings switch.
     - id: action-cards
       name: '@deepseek-ai/dsh-action-cards'
+      disabled: true
     - id: client-ui-action-cards
       name: '@deepseek-ai/dsh-client-ui-action-cards'
+      disabled: true
     - id: creation-recommendations
       name: '@deepseek-ai/dsh-creation-recommendations'
+      disabled: true
     - id: client-ui-creation-recommendations
       name: '@deepseek-ai/dsh-client-ui-creation-recommendations'
+      disabled: true
     - id: plugin-recommendations
       name: '@deepseek-ai/dsh-plugin-recommendations'
+      disabled: true
     - id: client-ui-plugin-recommendations
       name: '@deepseek-ai/dsh-client-ui-plugin-recommendations'
+      disabled: true
 
 
     - id: ui-workspace
@@ -626,6 +632,9 @@
 # exists, so there is no agent to key by. Behind a preset realm those variables
 # would never reach the model's shell at all.
 
+- id: plugin-manager
+  disabled: true
+
 - id: tool-plugin-manager
   disabled: true
 
@@ -762,3 +771,15 @@
   disabled: true
 - id: llm-deepseek-account
   disabled: true
+
+# YuzakiAgent built-in interfaces. Host services are mounted by yuzaki-features.
+- insert:
+    - id: billion-context-ui
+      name: '@deepseek-ai/dsh-billion-context-ui'
+    - id: forge-panel
+      name: '@deepseek-ai/dsh-experimental-client-ui-forge'
+    - id: cot-translation-panel
+      name: '@deepseek-ai/dsh-experimental-client-ui-cot-translation'
+      config:
+        provider: bing
+        targetLanguage: auto

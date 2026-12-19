@@ -8,6 +8,8 @@
 import type { Branded } from '@deepseek-ai/dsh-brand'
 import type { SessionHeader, SessionId } from '@deepseek-ai/dsh-session/types'
 import type { TypertResource } from '@deepseek-ai/dsh-typert-protocol'
+import type { WorkspaceIcon } from './icons.ts'
+export type { WorkspaceIcon } from './icons.ts'
 
 /**
  * Identifies one workspace record. A generated uuid, never the path: path
@@ -80,6 +82,9 @@ export interface Workspace {
   /** Display title. Defaults to the final path segment, or a filesystem root's own spelling; duplicates are allowed. */
   readonly title: string
 
+  /** Built-in icon displayed to the left of the project title. */
+  readonly icon: WorkspaceIcon
+
   /** ISO-8601 creation instant, stamped at create and never rewritten. */
   readonly createdAt: string
 
@@ -111,6 +116,14 @@ export interface Workspace {
    * @returns resolution after durability.
    */
   setTitle(title: string): Promise<void>
+
+  /**
+   * Replace the title and label icon in one durable mutation.
+   * @param title - New display title.
+   * @param icon - New built-in label icon.
+   * @returns resolution after durability.
+   */
+  setPresentation(title: string, icon: WorkspaceIcon): Promise<void>
 
   /**
    * Prepend a session to this workspace's candidate account. An already

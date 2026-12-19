@@ -22,7 +22,7 @@ import type {
   SessionOrigin,
 } from '@deepseek-ai/dsh-session'
 import { parseSessionFormatLogFilename, sessionFormatLogFilename, SessionFormatUnsupportedMigrationError } from '@deepseek-ai/dsh-session-format'
-import type { SessionFormatEvent } from '@deepseek-ai/dsh-session-format'
+import type { SessionFormatEvent, SessionFormatJsonObject, SessionFormatJsonValue } from '@deepseek-ai/dsh-session-format'
 import type { SessionFormatRecovery, SessionFormatRestore } from '@deepseek-ai/dsh-session-format'
 import { sessionFormatCatalog } from '@deepseek-ai/dsh-session-format-catalog'
 import { assertV4RowAdmission, assertReleasedV4Relationships } from '@deepseek-ai/dsh-session-format-v3-to-v4'
@@ -380,6 +380,48 @@ function parseHeaderRecord(record: Buffer): { readonly meta: SessionHeader; read
   return { meta: fromHeaderLine(parsed).meta, restore }
 }
 
+function fields(value: SessionFormatJsonValue | undefined): value is SessionFormatJsonObject {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/** A legacy text reply with a string stop reason could precede an aborted retry numbered one.
+ * Only remap a closed, empty retry. Preserve event identities, order and physical bytes. */
+function recoverLegacyRetry(events: readonly SessionFormatEvent[]): readonly SessionFormatEvent[] {
+  let repaired: SessionFormatEvent[] | undefined
+  for (let i = 3; i + 3 < events.length; i++) {
+    const start = events[i]
+    const message = events[i - 2]
+    if (start?.type !== 'step/start' || events[i - 1]?.type !== 'step/end'
+      || message?.type !== 'assistant/message' || events[i - 3]?.type !== 'step/start') continue
+    const data = start.data
+    if (!fields(data) || data['step'] !== 1) continue
+    const sameStep = (event: SessionFormatEvent) => fields(event.data)
+      && event.data['turn'] === data['turn'] && event.data['step'] === 1
+    if (!events.slice(i - 3, i).every(sameStep)) continue
+    const reply = message.data
+    if (!fields(reply) || !Array.isArray(reply['stream'])) continue
+    const stream: readonly SessionFormatJsonValue[] = reply['stream']
+    const last = stream.at(-1)
+    if (!fields(last) || last['type'] !== 'chunk' || !fields(last['chunk'])
+      || last['chunk']['type'] !== 'finish' || last['chunk']['reason'] !== 'stop') continue
+    let j = i + 1
+    while (events[j]?.type === 'user/message' || events[j]?.type === 'request/header') j++
+    const attempt = events[j]
+    const end = events[j + 1]
+    const turn = events[j + 2]
+    if (attempt?.type !== 'assistant/attempt' || !sameStep(attempt) || !fields(attempt.data)
+      || !Array.isArray(attempt.data['stream']) || attempt.data['stream'].length !== 0
+      || end?.type !== 'step/end' || !sameStep(end)
+      || turn?.type !== 'turn/end' || !fields(turn.data) || turn.data['turn'] !== data['turn']
+      || !fields(turn.data['reason']) || turn.data['reason']['kind'] !== 'aborted') continue
+    repaired ??= events.slice()
+    for (const [index, event] of [[i, start], [j, attempt], [j + 1, end]] as const) {
+      if (fields(event.data)) repaired[index] = { ...event, data: { ...event.data, step: 2 } }
+    }
+  }
+  return repaired ?? events
+}
+
 /**
  * Incrementally scan complete JSONL event records after an independently
  * supplied header record. Newline search and byte offsets stay on raw buffers;
@@ -468,11 +510,12 @@ export class SessionLogScanner {
   finish(): SessionLogScan {
     this.finished = true
     const artifact = this.restore.finish()
-    assertReleasedV4Relationships(artifact, KNOWN_SESSION_EVENT_TYPES)
+    const events = recoverLegacyRetry(artifact.events)
+    assertReleasedV4Relationships({ ...artifact, events }, KNOWN_SESSION_EVENT_TYPES)
     return {
       meta: this.meta,
       inheritedEventCount: SessionLogOffset(artifact.inheritedEventCount),
-      events: artifact.events as unknown as SessionEvent[],
+      events: events as unknown as SessionEvent[],
       committedBytes: this.committedBytes,
     }
   }

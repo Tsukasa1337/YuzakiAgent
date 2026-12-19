@@ -131,23 +131,29 @@ describe('workspace.picker Factory', () => {
       runtime.workspaces.stub('create', () => new Promise<WorkspaceView>((settle) => { resolve = settle }))
       openMenu()
       fireEvent.click(screen.getByRole('menuitem', { name: ADD }))
-      // Raising the flow closes the menu; the occupant's pick starts the adoption.
+      // Raising the flow closes the menu; the picked directory waits for the icon choice.
       expect(screen.queryByRole('menu')).toBeNull()
       fireEvent.click(screen.getByRole('button', { name: 'probe pick' }))
+      expect(runtime.workspaces.calls.filter(call => call.method === 'create')).toEqual([])
+      expect(screen.queryByRole('button', { name: 'probe pick' })).toBeNull()
+      expect(screen.getByRole('dialog', { name: '选择项目图标' })).toBeTruthy()
+      expect(screen.getByRole('status').textContent).toBe('none')
+      fireEvent.click(screen.getByRole('button', { name: '代码' }))
+      fireEvent.click(screen.getByRole('button', { name: '创建项目' }))
       expect(runtime.workspaces.calls.filter(call => call.method === 'create')).toEqual([
-        { method: 'create', args: [{ path: '/tmp/project' }] },
+        { method: 'create', args: [{ path: '/tmp/project', icon: 'code' }] },
       ])
-      // The occupant sees the adoption in flight, and the caller hears nothing yet.
-      expect(screen.getByRole<HTMLButtonElement>('button', { name: 'probe pick' }).disabled).toBe(true)
+      // The dialog stays busy until the Host answers, and the caller hears nothing yet.
+      expect(screen.getByRole<HTMLButtonElement>('button', { name: '创建项目' }).disabled).toBe(true)
       expect(screen.getByRole('status').textContent).toBe('none')
       await act(async () => {
         resolve({
-          workspaceId: 'w-project' as WorkspaceId, title: 'project', path: '/tmp/project',
+          workspaceId: 'w-project' as WorkspaceId, title: 'project', path: '/tmp/project', icon: 'code',
           sessionIds: [], createdAt: '0', updatedAt: '0',
         })
       })
       expect(screen.getByRole('status').textContent).toBe('w-project')
-      expect(screen.queryByRole('button', { name: 'probe pick' })).toBeNull()
+      expect(screen.queryByRole('button', { name: '创建项目' })).toBeNull()
     } finally {
       await runtime.dispose()
     }

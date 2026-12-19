@@ -9,7 +9,8 @@
 }
 
 .settings {
-  gap: 28px;
+  padding: 8px 0;
+  gap: var(--dsh-settings-section-gap);
 }
 
 .section {
@@ -41,9 +42,9 @@
 
 .title {
   margin: 0;
-  font-size: 16px;
-  line-height: 24px;
-  font-weight: 500;
+  font-size: var(--dsh-settings-title-size);
+  line-height: 28px;
+  font-weight: 600;
   color: var(--dsw-alias-label-primary);
 }
 
@@ -78,7 +79,7 @@
 .cardSurface {
   min-width: 0;
   border: 0.5px solid var(--dsw-alias-settings-card-stroke);
-  border-radius: var(--dsw-radius-xl);
+  border-radius: var(--dsh-settings-card-radius);
   background: var(--dsw-alias-settings-card-fill);
 }
 

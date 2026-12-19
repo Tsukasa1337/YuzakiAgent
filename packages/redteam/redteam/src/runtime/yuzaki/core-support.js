@@ -6,8 +6,9 @@ import { createHash } from 'node:crypto'
 
 export function findDshHome(options = {}) {
   const env = options.env ?? process.env
+  if (env.YUZAKI_HOME?.trim()) return path.normalize(env.YUZAKI_HOME.trim())
   if (env.DSH_HOME?.trim()) return path.normalize(env.DSH_HOME.trim())
-  return path.join(os.homedir(), '.dsh')
+  return path.join(os.homedir(), '.yuzaki-agent')
 }
 export async function atomicWriteFile(fp, content, encoding = 'utf8') {
   await fsp.mkdir(path.dirname(fp), { recursive: true })

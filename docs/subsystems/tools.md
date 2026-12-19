@@ -928,6 +928,18 @@ restrict(filter: ToolRestriction): () => void
 get(name: string, scope?: ScopeKey): ToolDefinition | undefined
 
 /**
+ * Check whether the selected root exposes a tool directly or as a program binding.
+ * This is a live availability query, not permission to bypass execution policy
+ * or the entries captured by a model step.
+ * @param name - tool or program entry name.
+ * @param scope - viewing scope; omission selects the unscoped root.
+ * @returns whether the root offers the named tool to the scope.
+ * @throws ToolRegistryUnavailableError when the selected root is missing or unloaded.
+ * @throws ToolCompositionError when lookup finds conflicting definitions or recursive registry reads.
+ */
+has(name: string, scope?: ScopeKey): boolean
+
+/**
  * List the entries of the root a scope selects, which its model steps
  * declare: a native root lists the scope's registrations after shadowing and
  * restrictions, a PTC root only its program entry.

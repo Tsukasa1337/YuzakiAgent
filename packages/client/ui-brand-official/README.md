@@ -1,5 +1,5 @@
 ---
-description: "Official sidebar branding and the default click-triggered pixel whale on the home page."
+description: "Official-profile YuzakiAgent sidebar branding."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This package supplies a click-triggered pixel whale on the blank home and gives an `official` client build the DeepSeek Harness sidebar artwork. The shipped Web and Desktop compositions load it by default. Other build profiles retain their existing branding. The hero mark stays on its animated fish fallback. The background owns only temporary canvas resources and adds no model requests.
+This compatibility package registers sidebar brand occupants for an `official` client build. The sidebar itself now renders the fixed YuzakiAgent name in every profile and does not render those slots. The package contributes no home-page background or whale animation.
 
 ## Table of Contents
 
@@ -25,23 +25,19 @@ This package supplies a click-triggered pixel whale on the blank home and gives 
 <a id="use-this-package"></a>
 ## Use this package
 
-The shipped Web and Desktop compositions already mount this plugin. Home feedback needs no extra installation or enablement; an `official` client build also registers the DeepSeek sidebar artwork.
+The shipped Web and Desktop compositions already mount this plugin. Sidebar branding needs no extra installation or enablement.
 
 ### Choosing the profile
 
-`DSH_CLIENT_BUILD_PROFILE` selects which brand renders. An `official` build shows the official sidebar mark and name; any other value leaves the shell fallbacks — the fish mark and the local-build label — in place. The conversation hero shows the animated hero fish from `dsh-client-ui-conversation` regardless of profile, because that fallback is already the official mark. The plugin still loads and validates in both cases; only the sidebar artwork registration is profile-gated; the home background is shared across build profiles.
+`DSH_CLIENT_BUILD_PROFILE=official` keeps this compatibility package active. The sidebar now renders the fixed `YuzakiAgent` name itself in every profile and no longer renders the brand slots or a fallback fish mark. The blank conversation hero has no fish, mark art, or background motion. This package contributes no visible layer in either profile.
 
-### Home feedback
+### Sidebar brand
 
-The default home stays clear until a primary click on empty space plays one light-gray whale breach. Successive completed clicks alternate between dots and code lettering, starting with dots. Both use the same large animated silhouette. The animation lasts 5.7 seconds, then clears. Repeated clicks leave the current playback uninterrupted. The whale's frame layer classifies clicks: blank space inside its frame triggers playback, including margins beside the input card, while input fields, controls, the input card, portaled overlays, and a click that ends a text selection never do. The canvas takes neither focus nor pointer events; the frame receives the clicks. On narrow homes the whale keeps a larger scale and is cropped at the canvas edges, without adding horizontal scrolling. Reduced-motion preference disables it, and leaving the blank home releases its animation and observers.
-
-The whale uses very faint neutral theme ink, appearing as a subtle background texture; code lettering has more contrast than the dots. Water splashes retain fine particles with stronger ink, especially on the left during landing. A packaged frame atlas supplies the motion; the browser loads it once through the plugin asset route on the first eligible click. Code fills use dense 7px lettering drawn only from authored code slogans, and the moving silhouette clips text as it enters or leaves the water. Decode or pixel-read failures stop the decoration, leave home usable, and log a reload action.
-
-The artwork values are fixed and the row takes no configuration. This is built-in presentation, without a separately installed bundle or Plugins-page toggle.
+The sidebar displays `YuzakiAgent` as plain text and supplies no artwork for the separate brand-mark slot. The package takes no configuration and has no Plugins-page toggle.
 
 ### Replacing the brand
 
-A deployment with its own identity leaves this package out and composes another package that occupies the sidebar slots and the `conversation.hero.frame` layer — and the hero-mark slot, which this package leaves on its fallback. Occupying a slot is the only composition route; the artwork identity is not configurable.
+The sidebar brand name is fixed by `ui-sidebar`; it has no replacement slot or configuration. Removing this package removes only its inert compatibility registrations.
 
 -----
 
@@ -51,7 +47,7 @@ A deployment with its own identity leaves this package out and composes another 
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The two occupants install as one declaration-aware registration set: nested `ctx.slots.inject()` calls wait on the sidebar declaration, so the set works whether this row activates before or after the declarer, withdraws both occupants when the declaration collapses, and leaves no partial brand mix during HMR. The independent `conversation.hero.frame` layer owns the canvas renderer and waits for its declaration through `ctx.slots.inject()`. While `hero` is true it paints the canvas at negative `z-index`, which the frame contract places above the Conversation background and below all Conversation content. It plays on primary clicks that reach its own frame outside controls and the composer card; clicks from portaled overlays and clicks that end a text selection inside the frame are ignored. It never changes the composer or conversation state. The renderer takes its ink from the canvas's computed color; the layer reads `useTheme(s => s.active)` and asks for a repaint at the next frame when the theme or a token override layer changes, so the plugin injects `theme`. The browser half is [`src/client/index.ts`](src/client/index.ts); the node half is an empty Loader seat. The [frame atlas](src/client/assets/breach-atlas.webp) derives from the user-supplied [showcase video](https://yinghuo-hg.deepseek.com/wuyexinrui/dev-cpu/web-showcase/orca.mp4): 1.5–7.2 seconds at 24 frames per second, sampled to 192 × 108 cells and stored as lossless WebP. Its red and green channels encode dot radius and opacity at 32 levels; the renderer reads it once after the first eligible click. The browser title is a build-environment concern (`DSH_CLIENT_TITLE`), outside the slot system.
+In the official profile the two compatibility occupants still install as one declaration-aware registration set for `sidebar.brand.mark` and `sidebar.brand.name`. Nested `ctx.slots.inject()` calls wait for those declarations, and withdrawal removes both occupants during HMR. The current sidebar renders neither slot. The browser half is [`src/client/index.ts`](src/client/index.ts); the node half is an empty Loader seat. The plugin injects only `slots`. The browser title is a build-environment concern (`DSH_CLIENT_TITLE`), outside the slot system.
 
 </details>
 
@@ -60,10 +56,10 @@ The two occupants install as one declaration-aware registration set: nested `ctx
 <a id="further-exploration"></a>
 ## Further Exploration
 
-Read these pages when the brand surface is not enough. They move from the slots this package occupies to the shell that renders them.
+Read these pages for the shell and hero that render the surrounding interface.
 
 - [ui-sidebar](../ui-sidebar/README.md) — declares `sidebar.brand.mark` and `sidebar.brand.name` and renders their fallbacks.
-- [ui-conversation](../ui-conversation/README.md) — declares `conversation.hero.brand.mark` in the hero and the `conversation.hero.frame` layer this package occupies.
+- [ui-conversation](../ui-conversation/README.md) — owns the blank-home greeting, prompt, and hero fish.
 - [Web client architecture](../../../docs/subsystems/web-client.md) — how browser plugin rows load and register slots.
 
 -----
@@ -81,11 +77,10 @@ None; this package neither assembles nor sends a provider request.
 
 <a id="known-limitations-and-deferred-work"></a>
 
+These constraints describe how branding is supplied.
 
-These limits define how brand presentation is supplied. They are current package constraints, not a brand-design comparison or a task backlog.
-
-- **One occupant set** — alternative presentation belongs in another Cordis package occupying the same slots.
-- **Decorative rendering requires Canvas 2D** — unavailable contexts or reduced-motion preference leave the home clear.
+- **Official profile only** — other builds keep the shell branding.
+- **No home artwork** — this package registers no `conversation.hero.frame` layer.
 - **The browser title is independent** — `DSH_CLIENT_TITLE` selects title text at build time rather than through a UI slot.
 
 <a id="dev-note"></a>

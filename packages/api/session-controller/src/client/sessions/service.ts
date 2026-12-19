@@ -32,6 +32,8 @@ export interface SessionSummary {
   /** Human-facing label: durable title, project basename, then session id. */
   displayTitle: string
   cwd?: string
+  /** The Host owns this conversation's working directory and does not attach it to a Workspace. */
+  standalone?: true
   parentId?: SessionId
   /** Coarse durable origin for navigation filtering; not a continuation capability. */
   origin?: SessionOrigin
@@ -456,6 +458,7 @@ export class ClientSessions implements ISessions {
   async create(opts: {
     workspaceId?: WorkspaceId
     cwd?: string
+    standalone?: boolean
     sessionId?: SessionId
     agentPreset?: string
   } = {}): Promise<SessionId> {
@@ -673,6 +676,7 @@ export class ClientSessions implements ISessions {
           : { projectionValues: entry.projectionValues }),
         ...(entry.title !== undefined ? { title: entry.title } : {}),
         ...(entry.cwd !== undefined ? { cwd: entry.cwd } : {}),
+        ...(entry.standalone === true ? { standalone: true as const } : {}),
         ...(entry.parentSessionId !== undefined ? { parentId: entry.parentSessionId } : {}),
         ...(entry.origin !== undefined ? { origin: entry.origin } : {}),
       }

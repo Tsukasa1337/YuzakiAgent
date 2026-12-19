@@ -79,6 +79,8 @@ The unified schema DSL supports `string`, `number`, `integer`, `boolean`, `null`
 
 The [native](../tool-registry-native/README.md) root offers every visible tool directly by default and can limit calls by name. The [PTC](../tool-registry-ptc/README.md) root offers `run_code` and declares the tools as a generated SDK. Agent-step concurrency uses the [agent-loop configuration](../agent-loop/README.md). A PTC root's prompt sections follow ordinary [section lifecycle rules](../system-prompt/README.md): unloading the root retires them at the next assembly.
 
+`ctx.tools.has(name, agent)` checks whether the selected root exposes a tool directly or through a program binding. It respects scoped restrictions and root filters. Unlike `get()`, it also recognizes PTC bindings; execution still uses the selected root and its policy. Custom program registries implement optional `ToolRegistry.has`; registries without it are checked through `get()`.
+
 <a id="per-agent-tools"></a>
 ### Offer tools to individual Agents
 

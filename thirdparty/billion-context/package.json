@@ -1,0 +1,21 @@
+{
+  "name": "@deepseek-ai/dsh-billion-context",
+  "version": "0.3.0-rc.4",
+  "description": "billion-context native runtime bundled into YuzakiAgent",
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./gate": "./src/gate.js",
+    "./client": "./dist/agent/dsh-native-client.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src",
+    "dist",
+    "docs",
+    "LICENSE",
+    "README.md"
+  ],
+  "license": "MIT"
+}

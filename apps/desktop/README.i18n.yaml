@@ -15,20 +15,20 @@
   en: 127ea90553cb6af7
   zh: 7b1c5aec8558c684
 /deepseek-harness-desktop/application-overview:
-  en: d774f6b174cf003e
-  zh: 36eb3e5916d1a75c
+  en: b93f396aad06f529
+  zh: 3acf59fde6669ba0
 /deepseek-harness-desktop/terminal-command:
   en: 943c67fe4d2d842f
   zh: 2617294e74e74b31
 /deepseek-harness-desktop/closing-the-window-and-quitting:
-  en: c079a3fdd5328c6b
-  zh: 2552371863b8e2b4
+  en: de48dcf6f095692a
+  zh: f4b76363849b55c8
 /deepseek-harness-desktop/key-technical-decisions:
   en: c4352414bfb711ae
   zh: 7ecdc0cf2a308505
 /deepseek-harness-desktop/key-technical-decisions/bundled-workspace-dependencies:
-  en: 8d3bd80438842e9b
-  zh: f3449ac8742aec5a
+  en: 4adca37016fa401f
+  zh: 531150e28a1fc2b0
 /deepseek-harness-desktop/bundled-command-runtime:
   en: 372297005b57a08b
   zh: 074a635ac17e4362
@@ -45,8 +45,8 @@
   en: 3918667164e0f93e
   zh: 2e5c2f8de9e715ee
 /deepseek-harness-desktop/develop/startup-onboarding:
-  en: 67dc7ef3e293236a
-  zh: 1b224db684a2d1d7
+  en: 0ce3b9b2b8fa4b2a
+  zh: 2e9a11e5a5069f44
 /deepseek-harness-desktop/develop/welcome-window-appearance:
   en: 33f9a804c5b58f5b
   zh: e07ad738d58b53d3
@@ -54,11 +54,11 @@
   en: 7200a35dbed997c3
   zh: 511d6961530757f1
 /deepseek-harness-desktop/windows-installer-interface:
-  en: 80f8f18b571864b6
-  zh: 45af1d593b7e1b64
+  en: 7de48d3ebd5b1909
+  zh: 548a9616c7d7d038
 /deepseek-harness-desktop/updates:
-  en: baa06e17e7baaf54
-  zh: 772955486975b1a9
+  en: ffc5d16be6065cd8
+  zh: 40b9f0200978797c
 /deepseek-harness-desktop/updates/local-desktop-settings:
   en: 7c68cc0ec1b6a6f5
   zh: c226955bc131e344
@@ -72,8 +72,8 @@
   en: 8264b135871e8978
   zh: 0939aafb1b2961fc
 /deepseek-harness-desktop/known-limitations:
-  en: b1eeadfefb338056
-  zh: 28683fbdf1e98685
+  en: 7d62f0da875acb5b
+  zh: b7cf6a6886490a6b
 /deepseek-harness-desktop/dev-note:
   en: 8e26b460ba31f21b
   zh: fbcd0307b3867125

@@ -28,19 +28,21 @@ import type {
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import { compareGroupOrder } from './group-order.ts'
 import { createSettingsShellStore } from './shell-store.ts'
+import { TaskNotificationRow, installTaskNotifications } from './TaskNotificationRow.tsx'
 import { SettingsRoot } from './SettingsRoot.tsx'
 import type { DesktopUpdateBridge } from '../types.ts'
 import { DesktopUpdateSource } from './desktop-update-source.ts'
 import { CloseLabel, HeaderContent, TriggerContent } from './chrome.tsx'
 import { GeneralSection, type GeneralSectionInjected } from './GeneralSection.tsx'
 import { SettingsSectionView } from './SettingsSectionView.tsx'
-import { GeneralGroup, DisplayGroup, InteractionGroup, NotificationsGroup, DataGroup } from './GeneralGroup.tsx'
+import { GeneralGroup, DisplayGroup, InteractionGroup, NotificationsGroup } from './GeneralGroup.tsx'
 import { DeveloperToolsRow, type DeveloperToolsRowInjected } from './DeveloperToolsRow.tsx'
 import { SettingsDocumentAction } from './SettingsDocumentAction.tsx'
 import type { SettingsDocumentActionInjected } from './SettingsDocumentAction.tsx'
 import { SettingsDocumentStore } from './settings-document-store.ts'
 import { en, ja, es, fr, de, ru, pt, zh, type SettingsKey } from './locales.ts'
 import { YuzakiSection } from './YuzakiSection.tsx'
+import { OtherSection } from './OtherSection.tsx'
 import { YUZAKI_NS, yuzakiLocales } from './yuzaki-locales.ts'
 
 export type {
@@ -122,11 +124,10 @@ export function apply(ctx: ClientContext): void {
     label: () => t('general.group.notifications'),
     children: { 'settings.general.group.notifications.item': { kind: 'list', scope: 'root' } },
   }, NotificationsGroup))
-  ctx.slots.inject('settings.general.group', () => ctx.slots.register({
-    name: 'settings.general.group', id: 'data', order: 50,
-    label: () => t('general.group.data'),
-    children: { 'settings.general.group.data.item': { kind: 'list', scope: 'root' } },
-  }, DataGroup))
+  ctx.slots.inject('settings.general.group.notifications.item', () => ctx.slots.register({
+    name: 'settings.general.group.notifications.item', id: 'task-completion', order: 10, locale: NS,
+  }, TaskNotificationRow))
+  ctx.effect(() => installTaskNotifications(t), 'settings: live task notifications')
   // The shared ConfigForm mirror updates after document commits and reconnects.
   const documentController = ctx.remote.$host.isLoopback
     ? new SettingsDocumentStore(ctx, ctx.configForms.describe())
@@ -307,4 +308,8 @@ export function apply(ctx: ClientContext): void {
     name: 'settings.section', id: 'yuzaki-agent', order: 450, locale: YUZAKI_NS,
     label: () => ctx.locale.bind(YUZAKI_NS)('nav'),
   }, YuzakiSection))
+  ctx.slots.inject('settings.section', () => ctx.slots.register({
+    name: 'settings.section', id: 'other', order: 460, locale: YUZAKI_NS,
+    label: () => ctx.locale.bind(YUZAKI_NS)('other.nav'),
+  }, OtherSection))
 }

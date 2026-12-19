@@ -1,8 +1,9 @@
 /** Workspace rename and removal dialogs, keyed by their captured request. */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import type { WorkspaceId, WorkspaceView } from '@deepseek-ai/dsh-api-workspace-controller/client'
+import type { WorkspaceIcon, WorkspaceId, WorkspaceView } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { WorkspaceActionRequest, WorkspaceBrowserProps } from '../contract/slots.ts'
+import { WorkspaceIconPicker, workspaceIconOf } from '../WorkspaceIconPicker.tsx'
 import css from './WorkspaceBrowser.module.css'
 
 type Props = Pick<WorkspaceBrowserProps, 'renameWorkspace' | 'deleteWorkspace' | 'settleWorkspaceAction' | 't'> & {
@@ -15,6 +16,10 @@ export function WorkspaceDialogs({ request, workspaces, renameWorkspace, deleteW
   const composingRef = useRef(false)
   const renameTarget = request.action === 'rename' ? request : null
   const [renameDraft, setRenameDraft] = useState(request.displayTitle)
+  const [iconDraft, setIconDraft] = useState<WorkspaceIcon>(() =>
+    workspaceIconOf(workspaces.find(workspace => workspace.workspaceId === request.workspaceId)?.icon))
+  const renameIcon = workspaceIconOf(workspaces.find(workspace => workspace.workspaceId === request.workspaceId)?.icon)
+  const iconChanged = iconDraft !== renameIcon
   const [renaming, setRenaming] = useState(false)
   const [renameError, setRenameError] = useState<string | null>(null)
   const renameTrimmed = renameDraft.trim()
@@ -23,8 +28,8 @@ export function WorkspaceDialogs({ request, workspaces, renameWorkspace, deleteW
   // own displayed title without being a conflict with itself.
   const renameDuplicate = renameTarget !== null && renameTrimmed !== ''
     && workspaces.some(w => w.workspaceId !== renameTarget.workspaceId && w.title === renameTrimmed)
-  const renameBlocked = renaming || renameTrimmed === ''
-    || renameTarget === null || renameTrimmed === renameTarget.storedTitle || renameDuplicate
+  const renameBlocked = renaming || renameTrimmed === '' || renameDuplicate
+    || renameTarget === null || (renameTrimmed === renameTarget.storedTitle && !iconChanged)
   const closeRename = useCallback((): void => {
     if (renaming) return
     settleWorkspaceAction()
@@ -34,14 +39,22 @@ export function WorkspaceDialogs({ request, workspaces, renameWorkspace, deleteW
     if (renameBlocked) return
     setRenaming(true)
     setRenameError(null)
-    renameWorkspace(renameTarget.workspaceId, renameTrimmed).then(() => {
+    const update = iconChanged
+      ? renameWorkspace(renameTarget.workspaceId, renameTrimmed, iconDraft)
+      : renameWorkspace(renameTarget.workspaceId, renameTrimmed)
+    update.then(() => {
       setRenaming(false)
       settleWorkspaceAction()
     }).catch((reason: unknown) => {
       setRenaming(false)
       setRenameError(reason instanceof Error ? reason.message : String(reason))
     })
-  }, [renameBlocked, renameTarget, renameTrimmed, renameWorkspace, settleWorkspaceAction])
+  }, [iconChanged, iconDraft, renameBlocked, renameTarget, renameTrimmed, renameWorkspace, settleWorkspaceAction])
+
+  const changeRenameIcon = useCallback((icon: WorkspaceIcon): void => {
+    setIconDraft(icon)
+    setRenameError(null)
+  }, [])
 
   const deleteTarget = request.action === 'delete' ? request : null
   const [deleting, setDeleting] = useState(false)
@@ -106,6 +119,15 @@ export function WorkspaceDialogs({ request, workspaces, renameWorkspace, deleteW
           }
         }}
       />
+      <div className={css.iconField}>
+        <div className={css.iconFieldLabel}>{t('icon.label')}</div>
+        <WorkspaceIconPicker
+          t={t}
+          value={iconDraft}
+          disabled={renaming}
+          onChange={changeRenameIcon}
+        />
+      </div>
       {renameDuplicate && (
         <div className={css.renameError} role="alert">{t('conflict.named', { name: renameTrimmed })}</div>
       )}

@@ -9,7 +9,6 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from 'node:os'
 import type { MenuItemConstructorOptions, MessageBoxOptions } from 'electron'
 import { DESKTOP_IPC, type DesktopUpdateState } from '../src/ipc.ts'
-import { WELCOME_IPC } from '../src/welcome-api.ts'
 import { MANDATORY_IPC } from '../src/mandatory-update-ipc.ts'
 import { DesktopHostFatalError } from '../src/host-process.ts'
 import { en, zh } from '../src/locale.ts'
@@ -1142,9 +1141,9 @@ describe('desktop main startup', () => {
   })
 
   it.each([
-    ['darwin', 'Command+,'],
-    ['win32', 'Control+,'],
-  ] as const)('gates Settings menu availability across welcome, workspace, window restore, and sign-out (%s)', async (platform, expectedAccelerator) => {
+    ['darwin', 'Command+,', 'desktop:macos'],
+    ['win32', 'Control+,', 'desktop:windows'],
+  ] as const)('opens Settings directly without sign-in (%s, %s)', async (platform, expectedAccelerator, acceleratorPlatform) => {
     vi.spyOn(process, 'platform', 'get').mockReturnValue(platform)
     await import('../src/main.ts')
     await harness.preparing.promise
@@ -1153,24 +1152,13 @@ describe('desktop main startup', () => {
     const host = harness.hosts[0]!
     host.fetch.mockResolvedValueOnce(Response.json({ loggedIn: false, hasApiKey: false, writable: true, localePreference: null, themePreference: 'system' }))
     host.ready.resolve()
-    await vi.waitFor(() => { expect(harness.windows).toHaveLength(2) })
+    await vi.waitFor(() => { expect(harness.windows).toHaveLength(1) })
     const mainWindow = harness.windows[0]!
-    const welcomeWindow = harness.windows[1]!
     const registered = await Promise.resolve(invoke(DESKTOP_IPC.shortcutsGet, 'app', [
-      { id: 'settings.open', defaults: { 'desktop:macos': { code: 'Comma', modifiers: ['primary'] }, 'desktop:windows': { code: 'Comma', modifiers: ['primary'] } } },
+      { id: 'settings.open', defaults: { [acceleratorPlatform]: { code: 'Comma', modifiers: ['primary'] } } },
     ])) as { revision: string }
-
     const settingsItem = () => applicationMenuItems().find(item => item.id === 'dsh-settings-open')!
-    expect(settingsItem()).toMatchObject({ label: en.settingsMenu, enabled: false, accelerator: expectedAccelerator })
-    mainWindow.show.mockClear()
-    mainWindow.webContents.send.mockClear()
-    ;(settingsItem().click as () => void)()
-    expect(mainWindow.show).not.toHaveBeenCalled()
-    expect(mainWindow.webContents.send).not.toHaveBeenCalled()
-
-    await harness.handlers.get(WELCOME_IPC.skip)!({ sender: welcomeWindow.webContents, senderFrame: welcomeWindow.webContents.mainFrame })
     expect(settingsItem()).toMatchObject({ label: en.settingsMenu, enabled: true, accelerator: expectedAccelerator })
-
     mainWindow.minimized = true
     mainWindow.visible = false
     mainWindow.focused = false
@@ -1185,18 +1173,11 @@ describe('desktop main startup', () => {
     expect(mainWindow.webContents.send).toHaveBeenCalledWith(DESKTOP_IPC.shortcutsInput, {
       kind: 'menu', commandId: 'settings.open', revision: registered.revision,
     })
-
-    host.fetch.mockResolvedValueOnce(Response.json({ loggedIn: false, hasApiKey: false }))
     harness.publishAccount({ status: 'credential-stored', attempt: null, links: { usageUrl: '', topUpUrl: '' } })
     harness.publishAccount({ status: 'signed-out', attempt: null, links: { usageUrl: '', topUpUrl: '' } })
-    await vi.waitFor(() => { expect(settingsItem().enabled).toBe(false) })
-    expect(harness.windows.length).toBeGreaterThanOrEqual(3)
-    const reopenedWelcome = harness.windows[2]!
-    await harness.handlers.get(WELCOME_IPC.skip)!({
-      sender: reopenedWelcome.webContents, senderFrame: reopenedWelcome.webContents.mainFrame,
-    })
+    await Promise.resolve()
     expect(settingsItem().enabled).toBe(true)
-
+    expect(harness.windows).toHaveLength(1)
   })
 
   it.each(['http:', 'https:'] as const)('passes the %s Host cookie explicitly and attaches socket credentials only to the owned application origin and window', async (protocol) => {
@@ -1662,32 +1643,21 @@ describe('desktop main startup', () => {
     await harness.quitCompleted.promise
   })
 
-  it.each(['hidden', 'minimized', 'destroyed'])('restores only a destroyed welcome window after cancelling quit (%s)', async (state) => {
+  it.each(['hidden', 'minimized'])('keeps only the workspace after cancelling quit (%s)', async (state) => {
     vi.stubGlobal('process', { ...process, platform: 'linux' })
-    await import('../src/main.ts')
-    await harness.preparing.promise
-    harness.prepared.resolve()
-    await harness.hostStarted.promise
-    const host = harness.hosts[0]!
-    host.fetch.mockResolvedValueOnce(Response.json({ loggedIn: false, hasApiKey: false, writable: true, localePreference: null, themePreference: 'system' }))
-    host.ready.resolve()
-    await vi.waitFor(() => { expect(harness.windows).toHaveLength(2) })
-    const welcome = harness.windows[1]!
-    welcome.visible = state !== 'hidden'
-    welcome.minimized = state === 'minimized'
-    welcome.show.mockClear()
-    welcome.focus.mockClear()
+    const host = await readyWorkspace()
+    const window = harness.windows[0]!
+    expect(harness.windows).toHaveLength(1)
+    window.visible = state !== 'hidden'
+    window.minimized = state === 'minimized'
     host.inspectQuit.mockRejectedValueOnce(new Error('inspection timed out'))
     harness.dialog.showMessageBox.mockResolvedValueOnce({ response: 1, checkboxChecked: false })
-    if (state === 'destroyed') welcome.destroy()
-    else harness.app.quit()
+    harness.app.quit()
     await vi.advanceTimersByTimeAsync(0)
     expect(harness.dialog.showMessageBox).toHaveBeenCalledOnce()
     expect(host.stop).not.toHaveBeenCalled()
-    expect(welcome.show).not.toHaveBeenCalled()
-    expect(welcome.focus).not.toHaveBeenCalled()
-    expect(harness.windows).toHaveLength(state === 'destroyed' ? 3 : 2)
-    if (state === 'destroyed') expect(harness.windows[2]!.isDestroyed()).toBe(false)
+    expect(harness.windows).toHaveLength(1)
+    expect(harness.windows[0]).toBe(window)
   })
 
   it.each(['visible', 'hidden', 'minimized'])('parents the Linux quit prompt only to a visible workspace (%s)', async (state) => {

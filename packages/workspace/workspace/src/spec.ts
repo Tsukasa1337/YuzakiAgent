@@ -10,6 +10,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import { defineDomain, domainTable } from '@deepseek-ai/dsh-storage-domain'
 import type { WorkspaceId } from './types.ts'
+import { DEFAULT_WORKSPACE_ICON, WORKSPACE_ICONS } from './icons.ts'
 
 /** Workspace id schema at the durable boundary; branding has no runtime representation. */
 const workspaceId = z.string().transform(value => value as WorkspaceId)
@@ -24,6 +25,8 @@ const sessionId = z.string().transform(value => brandString<SessionId>(value))
 export const workspaceRecord = z.object({
   path: z.string(),
   title: z.string(),
+  /** Older records omit the icon and read as the default folder. */
+  icon: z.enum(WORKSPACE_ICONS).default(DEFAULT_WORKSPACE_ICON),
   sessionIds: z.array(sessionId),
   createdAt: z.string(),
   updatedAt: z.string(),

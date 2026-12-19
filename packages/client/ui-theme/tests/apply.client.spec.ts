@@ -8,12 +8,12 @@ import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { TestRemote, stubConfigForm } from '@deepseek-ai/dsh-client-test-runtime'
 import { apply as settingsApply, inject as settingsInject } from '@deepseek-ai/dsh-client-ui-settings/client'
 import { apply, inject, SETTINGS_NS, ThemeRuntime } from '@deepseek-ai/dsh-client-ui-theme/client'
-import type { AppearanceRowInjected, FontSettingsInjected, ThemeSnapshot } from '@deepseek-ai/dsh-client-ui-theme/client'
+import type { AppearanceRowInjected, ThemeSnapshot } from '@deepseek-ai/dsh-client-ui-theme/client'
 import type { SlotRendererHost } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { THEME_SETTINGS_NAMESPACE, ThemeSettingsSchema, type ThemeSettings } from '../src/theme-settings.ts'
 import { AppearanceRow } from '../src/client/AppearanceRow.tsx'
-import type { createAppearanceRowStore, createFontRowStore } from '../src/client/settings-store.ts'
-import { FontSettingsGroup } from '../src/client/FontSettingsGroup.tsx'
+import type { createAppearanceRowStore } from '../src/client/settings-store.ts'
+import { WallpaperRow } from '../src/client/WallpaperRow.tsx'
 import type { Shortcuts, ShortcutContext, ShortcutFixedInput, ShortcutGesture, ShortcutPlatform } from '@deepseek-ai/dsh-client-shortcuts/client'
 import { bindingKey, normalizeBinding, presentBinding } from '@deepseek-ai/dsh-client-shortcuts/protocol'
 import { ShortcutRegistry } from '../../shortcuts/src/client/registry.ts'
@@ -81,12 +81,6 @@ function faceOf(slots: SlotRegistry) {
 }
 
 /** The same choreography for the font settings group entry. */
-function fontSettingsFaceOf(slots: SlotRegistry) {
-  const entry = slots.entries(SLOT).find(e => e.component === FontSettingsGroup)!
-  const instance = (entry.store as ReturnType<typeof createFontRowStore>).create()
-  const face = entry.inject!(...([instance.actions] as never[])) as Partial<FontSettingsInjected>
-  return { entry, instance, face: face as FontSettingsInjected }
-}
 
 /** Deliver the keyboard service's arbitrated input while keeping its real catalog and bindings. */
 function fontKeyboard(ctx: Context, runtime: Shortcuts['runtime'] = 'desktop', platform: ShortcutPlatform = 'macos') {
@@ -219,15 +213,14 @@ describe('ui-theme apply', () => {
     const fiber = b.ctx.plugin({ inject: [...inject], apply })
     await fiber.await()
     const theme = b.ctx.get('theme') as ThemeRuntime
-    const { instance, face } = fontSettingsFaceOf(b.slots)
 
     expect(keyboard.press()).toHaveBeenCalledOnce()
     expect(theme.getTheme().fontSizes).toEqual({ text: 15, code: 12, terminal: 14 })
     keyboard.press({ shift: true }, { region: 'editable' })
-    expect(instance.getSnapshot().fontSizes).toEqual({ text: 16, code: 13, terminal: 15 })
+    expect(theme.getTheme().fontSizes).toEqual({ text: 16, code: 13, terminal: 15 })
     keyboard.press({ code: 'Minus' })
-    expect(instance.getSnapshot().fontSizes).toEqual({ text: 15, code: 12, terminal: 14 })
-    face.setFontSize('text', 20)
+    expect(theme.getTheme().fontSizes).toEqual({ text: 15, code: 12, terminal: 14 })
+    theme.setFontSize('text', 20)
     keyboard.press()
     expect(theme.getTheme().fontSizes).toEqual({ text: 21, code: 13, terminal: 15 })
     await vi.waitFor(() => { expect(b.mutate).toHaveBeenCalledTimes(5) })
@@ -332,13 +325,13 @@ describe('ui-theme apply', () => {
     await before.ctx.plugin({ inject: [...inject], apply }).await()
     expect(before.locale.bind(SETTINGS_NS)('appearance.title')).toBe('外观')
     expect(before.locale.bind(SETTINGS_NS)('fontSize.text.title')).toBe('字号大小')
-    before.locale.setLocale('en')
-    expect(before.locale.bind(SETTINGS_NS)('appearance.title')).toBe('Appearance')
+    expect(before.locale.bind(SETTINGS_NS)('wallpaper.title')).toBe('背景壁纸')
     const entry = before.slots.entries(SLOT).find(e => e.component === AppearanceRow)!
     expect(entry.options).toMatchObject({ id: 'appearance', order: 10 })
-    const fontEntry = before.slots.entries(SLOT).find(e => e.component === FontSettingsGroup)!
-    expect(fontEntry.options).toMatchObject({ id: 'font-size', order: 11 })
-    expect(fontEntry.locale).toBe(SETTINGS_NS)
+    expect(before.slots.entries(SLOT).some(e => e.options.id === 'font-size')).toBe(false)
+    const wallpaperEntry = before.slots.entries(SLOT).find(e => e.component === WallpaperRow)!
+    expect(wallpaperEntry.options).toMatchObject({ id: 'wallpaper', order: 11 })
+    expect(wallpaperEntry.locale).toBe(SETTINGS_NS)
 
     const after = await bench()
     const fiber = after.ctx.plugin({ inject: [...inject], apply })
@@ -347,7 +340,7 @@ describe('ui-theme apply', () => {
     declareItems(after.slots)
     await Promise.resolve()
     expect(after.slots.entries(SLOT).some(e => e.component === AppearanceRow)).toBe(true)
-    expect(after.slots.entries(SLOT).some(e => e.component === FontSettingsGroup)).toBe(true)
+    expect(after.slots.entries(SLOT).some(e => e.component === WallpaperRow)).toBe(true)
   })
 
   it('projects service snapshots into the row store and routes face writes back', async () => {
@@ -378,13 +371,12 @@ describe('ui-theme apply', () => {
     // An event ahead of any inject hits the unbound-actions arm.
     theme.setFontSize('text', 16)
 
-    const { instance, face } = fontSettingsFaceOf(b.slots)
     // The inject-time re-sync sealed the init window: the mirror is current.
-    expect(instance.getSnapshot().fontSizes.text).toBe(16)
+    expect(theme.getTheme().fontSizes.text).toBe(16)
 
-    face.setFontSize('text', 12)
+    theme.setFontSize('text', 12)
     expect(theme.getTheme().fontSizes.text).toBe(12)
-    expect(instance.getSnapshot().fontSizes.text).toBe(12)
+    expect(theme.getTheme().fontSizes.text).toBe(12)
     await vi.waitFor(() => { expect(b.mutate).toHaveBeenCalledTimes(2) })
   })
 
@@ -395,13 +387,12 @@ describe('ui-theme apply', () => {
     const theme = b.ctx.get('theme') as ThemeRuntime
     theme.setFontFamily('code', 'Iosevka')
 
-    const group = fontSettingsFaceOf(b.slots)
-    expect(group.instance.getSnapshot().fontFamilies.code).toBe('"Iosevka"')
+    expect(theme.getTheme().fontFamilies.code).toBe('"Iosevka"')
 
-    group.face.setFontFamily('terminal', 'MesloLGS NF')
-    group.face.setFontSize('terminal', 16)
+    theme.setFontFamily('terminal', 'MesloLGS NF')
+    theme.setFontSize('terminal', 16)
     expect(theme.getTheme().fontFamilies).toEqual({ text: '', code: '"Iosevka"', terminal: '"MesloLGS NF"' })
-    expect(group.instance.getSnapshot().fontSizes.terminal).toBe(16)
+    expect(theme.getTheme().fontSizes.terminal).toBe(16)
     await vi.waitFor(() => { expect(b.mutate).toHaveBeenCalledTimes(3) })
   })
 
@@ -481,7 +472,7 @@ describe('ui-theme apply', () => {
     declareItems(b.slots)
     await Promise.resolve()
     expect(b.slots.entries(SLOT).some(e => e.component === AppearanceRow)).toBe(true)
-    expect(b.slots.entries(SLOT).some(e => e.component === FontSettingsGroup)).toBe(true)
+    expect(b.slots.entries(SLOT).some(e => e.component === WallpaperRow)).toBe(true)
   })
 
   it('teardown removes the rows and the dictionaries; teardown without a declaration is quiet', async () => {

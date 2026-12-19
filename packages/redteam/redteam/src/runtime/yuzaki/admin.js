@@ -6,6 +6,7 @@ import * as rules from './rules.js'
 import * as skills from './skills.js'
 import { DEFAULT_CONTINUE_RETRY, loadSettings, mergeConfig, settingsPath, normalizeConfig } from './continue-retry.js'
 import { atomicWriteFile, findDshHome, normalizeOverride, readPromptInjectFileSync } from './core-support.js'
+import { FEATURE_CATALOG, readFeatures, setFeature } from './features.js'
 export const name = 'yuzaki-admin'
 export const inject = ['webServer']
 const ROUTE = '/yuzaki-api/admin'
@@ -122,6 +123,13 @@ async function handle(home, body) {
     let enabled = false
     try { enabled = JSON.parse(fs.readFileSync(file, 'utf8')).enabled === true } catch { enabled = false }
     return { enabled }
+  }
+  if (kind === 'features') {
+    let enabled = readFeatures(home)
+    if (op === 'save') enabled = await setFeature(home, text(body.id), body.enabled)
+    else if (op !== 'get' && op !== 'status') bad('未知功能开关操作')
+    else delete enabled.readError
+    return { enabled, catalog: FEATURE_CATALOG }
   }
   if (kind === 'skill-import') return await handleImport(home, body)
   if (kind === 'retry') {

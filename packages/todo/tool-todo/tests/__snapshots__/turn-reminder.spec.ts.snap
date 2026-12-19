@@ -1,0 +1,15 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`Todo reconciliation before the turn ends > records the omitted completion update and publishes it to the list projection in the same turn 1`] = `
+[
+  {
+    "text": "<system-reminder>
+Before ending this turn, reconcile the task list with actual progress using \`todo_write\` and the entire replacement array. Mark only verified finished work \`completed\`; keep blocked, failed, unverified or waiting work unfinished. This is task-list maintenance only: do not restart implementation, perform additional work, or repeat your final answer. If no status needs changing, leave the list as it is. Keep this note out of the response to the user.
+
+Current todo list:
+1. [in_progress] "Apply the fix"
+</system-reminder>",
+    "type": "text",
+  },
+]
+`;

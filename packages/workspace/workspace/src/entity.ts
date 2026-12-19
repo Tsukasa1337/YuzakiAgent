@@ -12,6 +12,7 @@ import { stat } from 'node:fs/promises'
 import type { SessionHeader, SessionId } from '@deepseek-ai/dsh-session'
 import type { KvTable } from '@deepseek-ai/dsh-storage-domain'
 import type { WorkspaceRecord } from './spec.ts'
+import type { WorkspaceIcon } from './icons.ts'
 import type { Workspace, WorkspaceId } from './types.ts'
 import { realpathNormalize } from './paths.ts'
 
@@ -99,6 +100,10 @@ export class WorkspaceEntity implements Workspace {
     return this.record.title
   }
 
+  get icon(): WorkspaceIcon {
+    return this.record.icon
+  }
+
   get createdAt(): string {
     return this.record.createdAt
   }
@@ -118,6 +123,10 @@ export class WorkspaceEntity implements Workspace {
 
   async setTitle(title: string): Promise<void> {
     await this.mutate(record => ({ ...record, title }))
+  }
+
+  async setPresentation(title: string, icon: WorkspaceIcon): Promise<void> {
+    await this.mutate(record => ({ ...record, title, icon }))
   }
 
   async attachSession(sessionId: SessionId): Promise<void> {

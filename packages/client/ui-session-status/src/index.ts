@@ -46,7 +46,8 @@ export class SessionStatusService extends TypertRemoteService {
     // restored or forked log reaches no listener, so it raises none either.
     this.ctx.on('session/event', (session, event) => {
       if (event.type !== 'turn/end') return
-      this.complete(session.id, event.data.turn, event.data.reason.kind === 'error')
+      const kind = event.data.reason.kind
+      this.complete(session.id, event.data.turn, kind === 'error' ? 'failed' : kind === 'completed' ? 'completed' : undefined)
     })
   }
 
@@ -122,10 +123,10 @@ export class SessionStatusService extends TypertRemoteService {
     if (this.closing) throw this.unavailable(new Error('Session status service is closing'))
   }
 
-  private complete(sessionId: SessionId, turn: number, failed: boolean): void {
-    const next: SessionReadRecord = { ...(this.records.get(sessionId) ?? emptyRecord), completedTurn: turn, failed }
+  private complete(sessionId: SessionId, turn: number, outcome: 'completed' | 'failed' | undefined): void {
+    const next: SessionReadRecord = { ...(this.records.get(sessionId) ?? emptyRecord), completedTurn: turn, failed: outcome === 'failed' }
     this.records.set(sessionId, next)
-    this.publish(sessionId, next)
+    this.publish(sessionId, next, outcome)
   }
 
   private view(sessionId: SessionId, record: SessionReadRecord): SessionReadState {
@@ -133,9 +134,9 @@ export class SessionStatusService extends TypertRemoteService {
       readTurn: record.readTurn, manualUnread: record.manualUnread }
   }
 
-  private publish(sessionId: SessionId, record: SessionReadRecord): void {
+  private publish(sessionId: SessionId, record: SessionReadRecord, outcome?: 'completed' | 'failed'): void {
     const state = this.view(sessionId, record)
-    for (const follower of this.followers) follower.push({ type: 'changed', state })
+    for (const follower of this.followers) follower.push(outcome ? { type: 'changed', state, outcome } : { type: 'changed', state })
   }
 
   private unavailable(cause: unknown): RemoteError {

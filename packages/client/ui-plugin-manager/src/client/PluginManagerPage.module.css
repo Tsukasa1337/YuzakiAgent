@@ -2112,7 +2112,7 @@ label.registryOption {
   container-name: plugin-version-panel;
   overflow: hidden;
   border: 0.5px solid var(--dsw-alias-settings-card-stroke);
-  border-radius: var(--dsw-radius-xl);
+  border-radius: var(--dsh-settings-card-radius);
   background: var(--dsw-alias-settings-card-fill);
 }
 

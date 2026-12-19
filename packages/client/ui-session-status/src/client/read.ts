@@ -44,7 +44,13 @@ export function installReading(ctx: Context, status: UiSessionStatus): void {
       name: 'Session reading state',
       isSnapshot: (frame): frame is SessionReadBaseline => frame.type === 'baseline',
       replace: (frame) => { if (current()) reading.replace(frame.items) },
-      update: (frame) => { if (current()) reading.accept(frame.state) },
+      update: (frame) => {
+        if (!current()) return
+        reading.accept(frame.state)
+        if (frame.outcome && typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('yuzaki:task-ended', { detail: frame.outcome }))
+        }
+      },
       failed: (error) => {
         reading.disconnected()
         console.error('[session-status] Reminders could not be synchronized. Reload the page to reconnect:', error)

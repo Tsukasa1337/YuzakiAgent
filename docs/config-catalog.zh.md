@@ -4484,6 +4484,8 @@ export interface Config {
    * fingerprints). Defaults to 3.
    */
   listConcurrency?: number
+  /** Maximum plaintext bytes per current log retained for handoff; zero disables strong retention. */
+  maxMemoBytes?: number
 }
 
 /** Physical encoding selected for JSONL session artifacts. */
@@ -6164,6 +6166,8 @@ export interface Config {
 export interface ReminderConfig {
   /** Whether to inject stale-list update reminders on accepted steps; defaults to false. */
   enabled?: boolean
+  /** Whether to request one status reconciliation before a normal turn end; defaults to false. */
+  beforeTurnEnd?: boolean
   /** Completed model steps (`assistant/message` events) between reminders; defaults to 64. */
   intervalSteps?: number
   /** Maximum characters in one complete model-visible reminder; defaults to 16384. */

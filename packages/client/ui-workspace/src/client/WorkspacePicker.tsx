@@ -6,19 +6,21 @@
 import type { ReactElement, ReactNode, Ref, RefObject } from 'react'
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import {
-  Button, IconFolderCloseRegular, IconPlusOutlineRegular, Menu, Modal, type MenuEntry,
+  Button, IconNewChatOutlineRegular, IconPlusOutlineRegular, Menu, Modal, type MenuEntry,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {
-  WorkspaceId, WorkspaceSnapshot, WorkspaceView,
+  WorkspaceIcon, WorkspaceId, WorkspaceSnapshot, WorkspaceView,
 } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import { workspaceDisplayTitle } from '@deepseek-ai/dsh-api-workspace-controller/default-workspace'
 import type { SnapshotSelectorHook } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { TextSearchIndex } from '@deepseek-ai/dsh-util-text-search'
 import type { DirectoryFlowOwnerProps, WorkspacePickerFactoryProps, WorkspacePickerProps } from './contract/slots.ts'
 import { distinguishingPathSuffixes } from './path-suffix.ts'
+import { WorkspaceIconGlyph, WorkspaceIconPicker } from './WorkspaceIconPicker.tsx'
 import css from './WorkspacePicker.module.css'
 
 const ADD_WORKSPACE = '::add-workspace'
+const STANDALONE = '::standalone'
 const VISIBLE_WORKSPACE_ROWS = 6
 
 /** Core flow props: the owner supplies popover control and pick semantics. */
@@ -32,13 +34,17 @@ export interface WorkspacePickFlowProps {
   /** Selector hook over the workspace list (framework standard hook). */
   useWorkspaces: <S>(selector: (state: WorkspaceSnapshot) => S) => S
   /** Adopt a picked host directory as a real Workspace. */
-  createWorkspace: (input: { path: string }) => Promise<WorkspaceView>
+  createWorkspace: (input: { path: string; icon?: WorkspaceIcon }) => Promise<WorkspaceView>
   /** Bound occupancy selector hook for this surface's directory-flow hole (empty leaves the surface with no add action). */
   useDirectoryFlow: SnapshotSelectorHook<boolean>
   /** Render this surface's directory-flow hole with the owner conversation (the entry's narrowed renderSlot). */
   renderDirectoryFlow: (owner: DirectoryFlowOwnerProps) => ReactNode
   /** A real Workspace was picked or created. */
   onPick: (workspaceId: WorkspaceId) => void
+  /** Switch the hero conversation into a workspace-independent Session. */
+  onPickStandalone?: (() => void) | undefined
+  /** Mark the workspace-independent conversation as the current choice. */
+  selectedStandalone?: boolean | undefined
   /** Close the popover (outside click / Escape / post-pick). */
   onClose: () => void
   /** Report the picking interaction and adoption occupancy. */
@@ -80,11 +86,13 @@ export function WorkspacePickFlow({
   useDirectoryFlow,
   renderDirectoryFlow,
   onPick,
+  onPickStandalone,
   onClose,
   addOnly = false,
   onBusyChange,
   side = 'bottom',
   selectedId,
+  selectedStandalone = false,
   ref,
 }: WorkspacePickFlowProps) {
   // Without an owner-provided anchor, the menu remains hidden.
@@ -100,11 +108,14 @@ export function WorkspacePickFlow({
   const [errorRetryable, setErrorRetryable] = useState(true)
   const [flowOpen, setFlowOpen] = useState(false)
   const [pickingFolder, setPickingFolder] = useState(false)
+  // A picked folder waits for the project glyph choice before it is registered.
+  const [pendingPath, setPendingPath] = useState<string | null>(null)
+  const [iconDraft, setIconDraft] = useState<WorkspaceIcon>('folder')
   // One picking interaction at a time: while the flow is open (native chooser
   // pending, browse dialog up) or its pick is being adopted, every other
   // menu action stays disabled — a late outcome must not race a concurrent
   // selection or adoption.
-  const flowBusy = flowOpen || pickingFolder
+  const flowBusy = flowOpen || pickingFolder || pendingPath !== null
   useEffect(() => { onBusyChange?.(flowBusy) }, [flowBusy, onBusyChange])
   // Set with the request itself: a second request can arrive before the render that shows the first as busy.
   const adopting = useRef(false)
@@ -145,8 +156,16 @@ export function WorkspacePickFlow({
     ? new TextSearchIndex(listed, ({ title, path }) => ({ fuzzy: [title], substring: [path] }))
     : undefined, [open, showSearch, listed])
   const matching = searchIndex?.search(query) ?? listed
+  const standaloneEntry: MenuEntry[] = onPickStandalone === undefined
+    ? []
+    : [{
+      id: STANDALONE,
+      label: t('menu.standalone'),
+      icon: <IconNewChatOutlineRegular size={16} />,
+      disabled: flowBusy,
+    }]
   const items: MenuEntry[] = pinAdd
-    ? matching.map(({ id, title, path, suffix }) => ({
+    ? [...standaloneEntry, ...matching.map(({ id, title, path, suffix }) => ({
       id,
       // The title gives way first, so the suffix that tells the rows apart
       // stays visible; the native tooltip carries the full path.
@@ -159,14 +178,14 @@ export function WorkspacePickFlow({
             <span className={css.pathSuffix}>{suffix}</span>
           </span>
         ),
-      icon: <IconFolderCloseRegular size={16} />,
+      icon: <WorkspaceIconGlyph icon={workspaces.find(workspace => workspace.workspaceId === id)?.icon} />,
       disabled: flowBusy,
-    }))
-    : addEntries
+    }))]
+    : [...standaloneEntry, ...addEntries]
   // Nothing listed and nothing to add with (a composition that mounts this
   // package without any directory-picker): an empty popover would claim a
   // choice that does not exist, so the anchor gesture shows nothing at all.
-  const menuIsEmpty = !pinAdd && addEntries.length === 0
+  const menuIsEmpty = onPickStandalone === undefined && !pinAdd && addEntries.length === 0
 
   const closeModal = useCallback((): void => {
     setErrorOpen(false)
@@ -177,10 +196,11 @@ export function WorkspacePickFlow({
    * Adopt a directory, busy until the Host answers; a failure lands in the folder-error dialog, where Choose again
    * reopens the flow when the flow picked the directory.
    */
-  const adoptDirectory = (path: string, pickedInFlow: boolean): Promise<boolean> => {
+  const adoptDirectory = useCallback((path: string, pickedInFlow: boolean, icon?: WorkspaceIcon): Promise<boolean> => {
+    if (adopting.current) return Promise.resolve(false)
     adopting.current = true
     setPickingFolder(true)
-    return createWorkspace({ path }).then((workspace) => {
+    return createWorkspace({ path, ...(icon === undefined || icon === 'folder' ? {} : { icon }) }).then((workspace) => {
       setFlowOpen(false)
       onPick(workspace.workspaceId)
       return true
@@ -193,11 +213,19 @@ export function WorkspacePickFlow({
     }).finally(() => {
       adopting.current = false
       setPickingFolder(false)
+      setPendingPath(null)
     })
-  }
+  }, [createWorkspace, onPick])
   useImperativeHandle(ref, () => ({
     adopt: path => flowOpen || adopting.current ? Promise.resolve(false) : adoptDirectory(path, false),
   }))
+
+  const closeIconChoice = useCallback((): void => {
+    if (!pickingFolder) setPendingPath(null)
+  }, [pickingFolder])
+  const confirmIconChoice = useCallback((): void => {
+    if (pendingPath !== null && !pickingFolder) void adoptDirectory(pendingPath, true, iconDraft)
+  }, [adoptDirectory, iconDraft, pendingPath, pickingFolder])
 
   const openDirectoryFlow = useCallback((): void => {
     onClose()
@@ -215,7 +243,7 @@ export function WorkspacePickFlow({
   // loading status instead of jumping into a flow the arriving list would have
   // made unnecessary; the add-only surface lists nothing and never waits.
   const listSettled = addOnly || workspaceSnapshot.phase === 'ready'
-  const addIsTheOnlyEntry = !pinAdd && listSettled && addEntries.length === 1
+  const addIsTheOnlyEntry = onPickStandalone === undefined && !pinAdd && listSettled && addEntries.length === 1
   // `flowBusy` gates this exactly as it disables the equivalent menu entry: a
   // pick still being adopted owns the surface until it settles.
   useEffect(() => {
@@ -225,8 +253,12 @@ export function WorkspacePickFlow({
   /** Owner side of the flow conversation: adopt keeps the flow open (busy) until the Host answers. */
   const flowOwner: DirectoryFlowOwnerProps = {
     open: flowOpen,
-    busy: pickingFolder,
-    onPicked: (path) => { void adoptDirectory(path, true) },
+    busy: pickingFolder || pendingPath !== null,
+    onPicked: (path) => {
+      setFlowOpen(false)
+      setPendingPath(path)
+      setIconDraft('folder')
+    },
     onCancel: () => { setFlowOpen(false) },
     onError: (message) => {
       setFlowOpen(false)
@@ -237,12 +269,16 @@ export function WorkspacePickFlow({
   }
 
   const handleSelect = useCallback((id: string): void => {
+    if (id === STANDALONE) {
+      onPickStandalone?.()
+      return
+    }
     if (id === ADD_WORKSPACE) {
       openDirectoryFlow()
       return
     }
     onPick(id as WorkspaceId)
-  }, [onPick, openDirectoryFlow])
+  }, [onPick, onPickStandalone, openDirectoryFlow])
 
   return (
     <>
@@ -258,8 +294,8 @@ export function WorkspacePickFlow({
           emptyMessage: t('picker.noResults'),
           skipAutoFocusOnTouch: true,
         } : undefined}
-        maxVisibleRows={pinAdd ? VISIBLE_WORKSPACE_ROWS : undefined}
-        selectedId={selectedId}
+        maxVisibleRows={pinAdd || onPickStandalone !== undefined ? VISIBLE_WORKSPACE_ROWS : undefined}
+        selectedId={selectedStandalone ? STANDALONE : selectedId}
         onSelect={handleSelect}
         onClose={onClose}
         side={side}
@@ -268,6 +304,21 @@ export function WorkspacePickFlow({
       />
       {open && !addIsTheOnlyEntry && !menuIsEmpty && workspaceSnapshot.phase === 'pending' && <div className={css.menuStatus} role="status">{t('picker.loading')}</div>}
       {renderDirectoryFlow(flowOwner)}
+      <Modal
+        open={pendingPath !== null}
+        onClose={closeIconChoice}
+        closeLabel={t('close')}
+        title={t('icon.createTitle')}
+        footer={(
+          <>
+            <Button variant="outline" disabled={pickingFolder} onClick={closeIconChoice}>{t('cancel')}</Button>
+            <Button variant="primary" disabled={pickingFolder || pendingPath === null} onClick={confirmIconChoice}>{t('icon.create')}</Button>
+          </>
+        )}
+      >
+        <div className={css.createPath} title={pendingPath ?? undefined}>{pendingPath}</div>
+        <WorkspaceIconPicker t={t} value={iconDraft} disabled={pickingFolder} onChange={setIconDraft} />
+      </Modal>
       <Modal
         open={errorOpen}
         onClose={closeModal}
@@ -296,25 +347,18 @@ export function WorkspacePickFlow({
  */
 type PickerSurfaceProps = Pick<
   WorkspacePickFlowProps,
-  't' | 'open' | 'anchorRef' | 'useWorkspaces' | 'createWorkspace' | 'useDirectoryFlow' | 'selectedId' | 'onPick' | 'onClose'
+  | 't' | 'open' | 'anchorRef' | 'useWorkspaces' | 'createWorkspace' | 'useDirectoryFlow'
+  | 'selectedId' | 'onPick' | 'onPickStandalone' | 'selectedStandalone' | 'onClose'
 >
 
 function surfaceFlow(
-  { t, open, anchorRef, useWorkspaces, createWorkspace, useDirectoryFlow, selectedId, onPick, onClose }: PickerSurfaceProps,
+  props: PickerSurfaceProps,
   renderDirectoryFlow: WorkspacePickFlowProps['renderDirectoryFlow'],
 ): ReactElement {
   return (
     <WorkspacePickFlow
-      t={t}
-      open={open}
-      anchorRef={anchorRef}
-      useWorkspaces={useWorkspaces}
-      createWorkspace={createWorkspace}
-      useDirectoryFlow={useDirectoryFlow}
+      {...props}
       renderDirectoryFlow={renderDirectoryFlow}
-      selectedId={selectedId}
-      onPick={onPick}
-      onClose={onClose}
     />
   )
 }

@@ -143,6 +143,21 @@ describe('WorkspaceController commands', () => {
     })
   })
 
+  it('creates and updates project glyphs while title-only commands preserve them', async () => {
+    const { controller, root } = await harness()
+    const first = await controller.create({ path: stageDir(root, 'styled'), icon: 'code' })
+    expect(first.workspace.icon).toBe('code')
+    const id = first.workspace.workspaceId
+    const renamed = await controller.rename({ workspaceId: id, title: 'Styled project' })
+    expect(renamed.workspace).toMatchObject({ title: 'Styled project', icon: 'code' })
+    const updated = await controller.rename({ workspaceId: id, title: 'Styled project', icon: 'sparkle' })
+    expect(updated.workspace).toMatchObject({ title: 'Styled project', icon: 'sparkle' })
+    await expect(controller.rename({ workspaceId: id, title: 'Styled project', icon: 'rocket' as never }))
+      .rejects.toMatchObject({ code: 'gateway/bad-request' })
+    await expect(controller.create({ path: stageDir(root, 'bad-icon'), icon: 'rocket' as never }))
+      .rejects.toMatchObject({ code: 'gateway/bad-request' })
+  })
+
   it('maps invalid paths, blank names, conflicts, and unknown ids to stable failures', async () => {
     const { controller, root } = await harness()
     const first = await controller.create({ path: stageDir(root, 'first') })
@@ -433,7 +448,11 @@ describe('WorkspaceController follow', () => {
     })
     await controller.rename({ workspaceId: first.workspace.workspaceId, title: 'renamed' })
     await expect(nextFrame(iterator)).resolves.toMatchObject({
-      type: 'upsert', workspace: { title: 'renamed' },
+      type: 'upsert', workspace: { title: 'renamed', icon: 'folder' },
+    })
+    await controller.rename({ workspaceId: first.workspace.workspaceId, title: 'renamed', icon: 'code' })
+    await expect(nextFrame(iterator)).resolves.toMatchObject({
+      type: 'upsert', workspace: { title: 'renamed', icon: 'code' },
     })
 
     const second = await controller.create({ path: stageDir(root, 'second') })

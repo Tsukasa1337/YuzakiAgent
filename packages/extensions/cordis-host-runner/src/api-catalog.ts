@@ -5928,6 +5928,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['ToolRegistryUnavailableError when the scope\'s selected root is missing or unloaded.', 'ToolCompositionError when the deciding scope offers several definitions, or when the root or an included registry reads `ctx.tools`.'],
       },
       {
+        signature: 'has(name: string, scope?: ScopeKey): boolean',
+        description: 'Check whether the selected root exposes a tool directly or as a program binding. This is a live availability query, not permission to bypass execution policy or the entries captured by a model step.',
+        parameters: [{ name: 'name', description: 'tool or program entry name.' }, { name: 'scope', description: 'viewing scope; omission selects the unscoped root.' }],
+        returns: 'whether the root offers the named tool to the scope.',
+        throws: ['ToolRegistryUnavailableError when the selected root is missing or unloaded.', 'ToolCompositionError when lookup finds conflicting definitions or recursive registry reads.'],
+      },
+      {
         signature: 'getAll(scope?: ScopeKey): readonly ToolDefinition[]',
         description: 'List the entries of the root a scope selects, which its model steps declare: a native root lists the scope\'s registrations after shadowing and restrictions, a PTC root only its program entry.',
         parameters: [{ name: 'scope', description: 'the viewing scope (the agent); omitted reads the root the unscoped context selects.' }],
@@ -6198,14 +6205,14 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
   },
   {
     key: 'webApp',
-    summary: 'The Web GUI this process serves, provided by the `web-runtime` row.',
-    description: 'The Web GUI this process serves, provided by the `web-runtime` row.',
+    summary: 'The application origin served privately to the Electron renderer.',
+    description: 'The application origin served privately to the Electron renderer.',
     methods: [
       {
         signature: 'getAdvertisedUrl(): string',
-        description: 'The URL this GUI advertises, also used for `DSH_WEB_URL` and the startup URL line.',
+        description: 'Return the configured public URL, or the internal listener origin.',
         parameters: [],
-        returns: 'the configured `publicUrl`, otherwise the listener origin.',
+        returns: 'the origin advertised to the desktop renderer.',
       },
     ],
   },
@@ -13730,7 +13737,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ToolRegistry',
-    declaration: 'export interface ToolRegistry {\n    register(tool: ToolDefinition): () => void;\n    include(registry: Pick<ToolRegistry, \'get\' | \'getAll\'>): () => void;\n    get(name: string, scope?: ScopeKey): ToolDefinition | undefined;\n    getAll(scope?: ScopeKey): readonly ToolDefinition[];\n}',
+    declaration: 'export interface ToolRegistry {\n    register(tool: ToolDefinition): () => void;\n    include(registry: Pick<ToolRegistry, \'get\' | \'getAll\'>): () => void;\n    get(name: string, scope?: ScopeKey): ToolDefinition | undefined;\n    has?(name: string, scope?: ScopeKey): boolean;\n    getAll(scope?: ScopeKey): readonly ToolDefinition[];\n}',
   },
   {
     name: 'ToolRemovalBlock',
@@ -13766,7 +13773,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ToolsService',
-    declaration: 'export class ToolsService extends Service implements ToolRegistry {\n    static inject;\n    static Config;\n    constructor(ctx: Context);\n    register(tool: ToolDefinition): () => void;\n    include(registry: Pick<ToolRegistry, \'get\' | \'getAll\'>): () => void;\n    restrict(filter: ToolRestriction): () => void;\n    get(name: string, scope?: ScopeKey): ToolDefinition | undefined;\n    getAll(scope?: ScopeKey): readonly ToolDefinition[];\n    setRoot(registry: ToolRegistry): () => void;\n    setHosts(registry: ToolRegistry): () => void;\n    async execute(input: ToolBatchInput): Promise<ToolBatchResult>;\n    guard(guard: ToolGuard): () => void;\n    checkGuards(exec: ToolExecution): ToolGuardDenial | undefined;\n}',
+    declaration: 'export class ToolsService extends Service implements ToolRegistry {\n    static inject;\n    static Config;\n    constructor(ctx: Context);\n    register(tool: ToolDefinition): () => void;\n    include(registry: Pick<ToolRegistry, \'get\' | \'getAll\'>): () => void;\n    restrict(filter: ToolRestriction): () => void;\n    get(name: string, scope?: ScopeKey): ToolDefinition | undefined;\n    has(name: string, scope?: ScopeKey): boolean;\n    getAll(scope?: ScopeKey): readonly ToolDefinition[];\n    setRoot(registry: ToolRegistry): () => void;\n    setHosts(registry: ToolRegistry): () => void;\n    async execute(input: ToolBatchInput): Promise<ToolBatchResult>;\n    guard(guard: ToolGuard): () => void;\n    checkGuards(exec: ToolExecution): ToolGuardDenial | undefined;\n}',
   },
   {
     name: 'ToolStep',

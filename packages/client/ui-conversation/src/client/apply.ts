@@ -118,6 +118,7 @@ interface WorkspaceNavigation {
     workspaceId: Parameters<ConversationShellInjected['openWorkspace']>[0],
     beforeOpen: (sessionId: SessionId) => void,
   ): Promise<void>
+  openStandalone(beforeOpen: (sessionId: SessionId) => void): Promise<void>
 }
 
 /** Action registration used by the composer without importing its command-UI consumer. */
@@ -335,6 +336,7 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
 
   const shellInjected: ConversationShellInjected = {
     openWorkspace: (workspaceId, adopt) => workspaceNavigation.openWorkspace(workspaceId, adopt),
+    openStandalone: adopt => workspaceNavigation.openStandalone(adopt),
   }
 
   const registerConversationRoot = () => slots.register({
@@ -361,7 +363,6 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
       'conversation.composer.bar': { kind: 'single', scope: 'session-maybe' },
       'conversation.input.dock': { kind: 'list', scope: 'session' },
       'conversation.hero.frame': { kind: 'hoc', scope: 'root' },
-      'conversation.hero.brand.mark': { kind: 'single', scope: 'root' },
       'conversation.hero.headline': { kind: 'hoc', scope: 'root', inline: true },
       'conversation.hero.workspace': { kind: 'single', scope: 'root' },
       'conversation.hero.workspace.mark': { kind: 'list', scope: 'session', inline: true },

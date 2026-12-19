@@ -7,14 +7,14 @@ import { useCallback, useEffect, useId, useRef, type MouseEvent } from 'react'
 import clsx from 'clsx'
 import type { PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client'
 import {
-  HoverCard, IconArchiveOutlineRegular, MarqueeText,
-  IconFolderCloseRegular, IconFolderOpenRegular,
-  IconNewChatOutlineRegular, IconPinFillRegular,
+  HoverCard, IconArchiveOutlineRegular, IconNewChatOutlineRegular, MarqueeText,
+  IconPinFillRegular,
   IconTriangleRightFillRegular, IconUnarchiveOutlineRegular, relativeTime, StateDot, Tooltip, useHoverMarquee, useRowDragPreview,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ShortcutCatalogEntry } from '@deepseek-ai/dsh-client-shortcuts/client'
 import type { StateDotState } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { abbreviateHomePath } from '@deepseek-ai/dsh-util-workspace-path'
+import { WorkspaceIconGlyph, workspaceIconOf } from '../WorkspaceIconPicker.tsx'
 import type { WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { SessionDragType, WorkspaceBrowserProps } from '../contract/slots.ts'
 import type { GroupNode, SearchResultNode, SessionNode } from '../tree.ts'
@@ -148,8 +148,8 @@ interface ProjectRowActions {
 /**
  * Project (workspace) header row: folder + title;
  * hover reveals the chevron and, on a real Workspace, the create button;
- * dwelling on a real Workspace shows its hover card. The ungrouped bucket
- * has neither, because it has no backing Workspace to start a Session in.
+ * dwelling on a real Workspace shows its hover card. The free-conversation
+ * bucket has no backing Workspace to start a Session in.
  * `containsCurrent` arrives on the node (derivation fact, no renderer scan).
  * Create and drag follow the Workspace access snapshot. Menu providers own
  * their access checks; the ungrouped bucket has no Workspace menu.
@@ -169,7 +169,7 @@ export function ProjectRowItem(props: ProjectRowItemProps) {
     : <WorkspaceProjectRow {...props} workspaceId={workspaceId} />
 }
 
-/** The ungrouped bucket's header: no backing Workspace to start a Session in or reorder. */
+/** The workspace-independent bucket has no backing Workspace and is not reorderable. */
 function UngroupedProjectRow(props: ProjectRowItemProps) {
   return <ProjectRow {...props} actions={{ reorder: false }} />
 }
@@ -195,6 +195,7 @@ function ProjectRow({
   const row = group
   // The ungrouped bucket has no workspace title: its label is dictionary copy.
   const label = row.workspaceId === undefined ? t('group.ungrouped') : row.label
+  const standalone = row.workspaceId === undefined
   const active = containsCurrentDescendant || (group.expanded && group.containsCurrent)
   // The row's gesture and its button share one opener id, so a menu for the
   // same Workspace opened elsewhere leaves this row unchanged.
@@ -224,8 +225,13 @@ function ProjectRow({
         }}
       onDragEnd={() => { if (dragPreview.clear()) drag?.end() }}
     >
-      <span className={clsx(css.slot, css.folder, active && css.folderActive)}>
-        {row.expanded ? <IconFolderOpenRegular /> : <IconFolderCloseRegular />}
+      <span
+        className={clsx(css.slot, css.folder, active && css.folderActive)}
+        data-workspace-icon={standalone ? undefined : workspaceIconOf(row.icon)}
+      >
+        {standalone
+          ? <IconNewChatOutlineRegular />
+          : <WorkspaceIconGlyph icon={row.icon} expanded={row.expanded} />}
       </span>
       <span className={clsx(css.slot, css.chevron)}>
         <IconTriangleRightFillRegular className={clsx(css.arrow, row.expanded && css.arrowOpen)} />
@@ -392,7 +398,8 @@ function SessionHoverContent({ node, cwd, now, renderSlot, t }: {
   return (
     <div className={css.hoverContent}>
       <div className={css.hoverTitle}>{displayTitle(node, t)}</div>
-      {cwd !== undefined && <div className={css.hoverPath}>{cwd}</div>}
+      {node.standalone === true && <div className={css.hoverPath}>{t('workspace.standalone')}</div>}
+      {cwd !== undefined && node.standalone !== true && <div className={css.hoverPath}>{cwd}</div>}
       {/* Same placeholder rule as the row's trailing cell: no timestamp
           before the first prompt. */}
       {!node.blank && <div className={css.hoverTime}>{hoverTimeLabel(node.updatedAt, now, t)}</div>}

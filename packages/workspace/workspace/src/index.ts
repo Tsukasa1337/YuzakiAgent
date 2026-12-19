@@ -7,6 +7,7 @@
 
 import { randomUUID } from 'node:crypto'
 import { brandString } from '@deepseek-ai/dsh-brand'
+import { isWorkspaceIndependentDirectory } from './standalone.ts'
 import { mkdir, stat } from 'node:fs/promises'
 import { Context, Service } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
@@ -20,6 +21,8 @@ import type { WorkspaceEntityHost } from './entity.ts'
 export { WorkspaceMoveInvalidError } from './entity.ts'
 import { defaultWorkspaceTitle, fullyQualifiedWorkspacePath, realpathNormalize } from './paths.ts'
 import { workspaceDomainSpec } from './spec.ts'
+import { DEFAULT_WORKSPACE_ICON, isWorkspaceIcon } from './icons.ts'
+import type { WorkspaceIcon } from './icons.ts'
 import type { WorkspaceDomainState, WorkspaceRecord } from './spec.ts'
 import type { SessionActivity, Workspace, WorkspaceId as WorkspaceIdBrand } from './types.ts'
 
@@ -29,6 +32,8 @@ export type {
 export { workspaceDomainState, workspaceRecord, workspaceDomainSpec } from './spec.ts'
 export type { WorkspaceDomainState, WorkspaceRecord } from './spec.ts'
 export { realpathNormalize } from './paths.ts'
+export { DEFAULT_WORKSPACE_ICON, WORKSPACE_ICONS, isWorkspaceIcon } from './icons.ts'
+export type { WorkspaceIcon } from './icons.ts'
 
 /** Identifies one workspace record (see `src/types.ts` for the brand rationale). */
 export type WorkspaceId = WorkspaceIdBrand
@@ -331,6 +336,7 @@ export class WorkspaceRegistry extends Service {
    * Different canonical paths may share a display title.
    * @param path - Existing directory to own, in a fully qualified path spelling.
    * @param title - Display title used only when a new record is created.
+   * @param icon - Label icon used only when a new record is created.
    * @returns the existing or newly durable workspace.
    */
   // TODO: `title` lost its last production caller when the gateway's
@@ -338,12 +344,13 @@ export class WorkspaceRegistry extends Service {
   // (.agents/notes/archived/simplification/2026-07-31-one-route-to-add-a-workspace.md);
   // drop the parameter with its @param clause and the `create(path, title?)`
   // lines in this package's README pair.
-  async create(path: string, title?: string): Promise<Workspace> {
+  async create(path: string, title?: string, icon: WorkspaceIcon = DEFAULT_WORKSPACE_ICON): Promise<Workspace> {
+    if (!isWorkspaceIcon(icon)) throw new TypeError(`unknown Workspace icon: '${String(icon)}'`)
     const canonical = await realpathNormalize(path)
     if (!(await stat(canonical)).isDirectory()) {
       throw new Error(`cannot create a workspace at '${canonical}': path is not a directory`)
     }
-    return await this.enqueueOperation(() => this.createCanonical(canonical, title))
+    return await this.enqueueOperation(() => this.createCanonical(canonical, title, false, icon))
   }
 
   /**
@@ -661,7 +668,9 @@ export class WorkspaceRegistry extends Service {
     return undefined
   }
 
-  private async createCanonical(canonical: string, title?: string, firstUse = false): Promise<WorkspaceEntity> {
+  private async createCanonical(
+    canonical: string, title?: string, firstUse = false, icon: WorkspaceIcon = DEFAULT_WORKSPACE_ICON,
+  ): Promise<WorkspaceEntity> {
     for (const entity of this.entities.values()) {
       if (entity.path === canonical) return entity
     }
@@ -674,6 +683,7 @@ export class WorkspaceRegistry extends Service {
     const record: WorkspaceRecord = {
       path: canonical,
       title: workspaceName,
+      icon,
       sessionIds: [],
       createdAt: now,
       updatedAt: now,
@@ -838,6 +848,7 @@ export class WorkspaceRegistry extends Service {
         const record: WorkspaceRecord = {
           path: group.path,
           title: defaultWorkspaceTitle(group.path),
+          icon: DEFAULT_WORKSPACE_ICON,
           sessionIds,
           createdAt,
           updatedAt: createdAt,
@@ -979,6 +990,7 @@ export class WorkspaceRegistry extends Service {
     this.sessionPaths.delete(header.id)
     this.missingSessionPaths.delete(header.id)
     if (cwd.status === 'directory') {
+      if (isWorkspaceIndependentDirectory(cwd.path)) return
       this.sessionPaths.set(header.id, cwd.path)
       this.invalidSessionPaths.delete(header.id)
       return
@@ -1065,3 +1077,4 @@ const sameSessionIds = (left: readonly SessionId[], right: readonly SessionId[])
   left.length === right.length && left.every((id, index) => id === right[index])
 
 export default WorkspaceRegistry
+export { isWorkspaceIndependentDirectory, workspaceIndependentDirectory } from './standalone.ts'

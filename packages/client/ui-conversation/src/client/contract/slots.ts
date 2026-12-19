@@ -296,11 +296,9 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
     'conversation.hero.workspace': { kind: 'single'; scope: 'root'; owner: EmptyWorkspaceOwnerProps }
     /** Layers wrapping the Conversation scroll body; `hero` reports a blank, standalone home. */
     'conversation.hero.frame': { kind: 'hoc'; scope: 'root'; owner: HeroFrameOwnerProps }
-    /** Brand mark shown before the blank-session headline. */
-    'conversation.hero.brand.mark': { kind: 'single'; scope: 'root'; owner: HeroBrandMarkOwnerProps }
     /**
      * Layers wrapping the default headline text of the standalone blank home; a layer that omits `children`
-     * replaces that text, and the preview badge still follows it. An owner `headline` and embedded occurrences
+     * replaces that text. An owner `headline` and embedded occurrences
      * render outside this slot.
      */
     'conversation.hero.headline': { kind: 'hoc'; scope: 'root'; inline: true }
@@ -420,7 +418,6 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
         'conversation.composer.bar': { kind: 'single'; scope: 'session-maybe' }
         'conversation.input.dock': { kind: 'list'; scope: 'session' }
         'conversation.hero.frame': { kind: 'hoc'; scope: 'root' }
-        'conversation.hero.brand.mark': { kind: 'single'; scope: 'root' }
         'conversation.hero.headline': { kind: 'hoc'; scope: 'root'; inline: true }
         'conversation.hero.workspace': { kind: 'single'; scope: 'root' }
         'conversation.hero.workspace.mark': { kind: 'list'; scope: 'session'; inline: true }
@@ -529,11 +526,15 @@ export type WorkspaceSessionAdopter = (sessionId: SessionId) => void
  * without calling `adopt`; a pick that failed rejects, and the owner reports the failure.
  */
 export type WorkspaceSelectedHandler = (workspaceId: WorkspaceId, adopt: WorkspaceSessionAdopter) => Promise<void>
+/** Shows a workspace-independent blank Session and passes its id to adopt in the same step. */
+export type WorkspaceStandaloneHandler = (adopt: WorkspaceSessionAdopter) => Promise<void>
 
 /** Business callbacks injected into the main Conversation shell. */
 export interface ConversationShellInjected {
   /** Open the Workspace's blank Session as the main Session. */
   openWorkspace: WorkspaceSelectedHandler
+  /** Return the Hero to a workspace-independent blank Session without discarding its draft. */
+  openStandalone?: WorkspaceStandaloneHandler | undefined
 }
 
 /** Business callbacks injected into the shared Conversation content. */
@@ -761,12 +762,6 @@ export interface HeroFrameOwnerProps {
   hero: boolean
 }
 
-/** Brand-mark presentation selected by the blank home. */
-export interface HeroBrandMarkOwnerProps {
-  /** Requested square edge in pixels. */
-  size: number
-}
-
 /** Full props of the resident optional-Session Conversation shell. */
 export type ConversationSlotProps =
   PropsRuntime<'main.conversation'>
@@ -780,6 +775,8 @@ export interface ConversationContentInputProps {
   hero: boolean
   /** What a Workspace picked in the Hero does in this occurrence; the main occurrence opens it as the main Session. */
   onWorkspaceSelected: WorkspaceSelectedHandler
+  /** Workspace-independent alternative offered alongside real Workspaces in the Hero picker. */
+  onStandaloneSelected?: WorkspaceStandaloneHandler | undefined
   /** Text the blank-session Hero shows instead of its default headline and preview badge. */
   headline?: string | undefined
 }
@@ -843,5 +840,9 @@ export interface EmptyWorkspaceOwnerProps {
   /** Currently selected Workspace, when available. */
   selectedId?: WorkspaceId | undefined
   onPick: (workspaceId: WorkspaceId) => void
+  /** Leave the Workspace choice and keep the conversation independent. */
+  onPickStandalone?: (() => void) | undefined
+  /** Current conversation is independent of every Workspace. */
+  selectedStandalone?: boolean | undefined
   onClose: () => void
 }

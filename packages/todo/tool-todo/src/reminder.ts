@@ -35,6 +35,16 @@ const REMINDER_PREFIX = [
   '',
   'Current todo list:',
 ].join('\n')
+const TURN_END_PREFIX = [
+  '<system-reminder>',
+  'Before ending this turn, reconcile the task list with actual progress using `todo_write` and '
+    + 'the entire replacement array. Mark only verified finished work `completed`; keep blocked, '
+    + 'failed, unverified or waiting work unfinished. This is task-list maintenance only: do not '
+    + 'restart implementation, perform additional work, or repeat your final answer. If no status '
+    + 'needs changing, leave the list as it is. Keep this note out of the response to the user.',
+  '',
+  'Current todo list:',
+].join('\n')
 const REMINDER_SUFFIX = '</system-reminder>'
 const TRUNCATION_NOTICE =
   '[todo items outside this excerpt omitted; rebuild or clear the list instead of guessing their contents]'
@@ -55,26 +65,30 @@ export const todoItemSchema = zod.object({
 const todoReminderStateSchema = zod.object({
   unfinishedTodos: zod.array(todoItemSchema).nullable(),
   assistantMessagesSinceAnchor: zod.number(),
+  writtenThisTurn: zod.boolean(),
+  turnEndReminded: zod.boolean(),
+  normalReply: zod.boolean(),
 })
 
 /** Resolved reminder configuration consumed when reminders are enabled. */
 export interface ResolvedReminderConfig {
+  beforeTurnEnd: boolean
   intervalSteps: number
   maxReminderChars: number
 }
 
-function renderReminder(todos: readonly TodoItem[], maxChars: number): string {
+function renderReminder(todos: readonly TodoItem[], maxChars: number, prefix = REMINDER_PREFIX): string {
   const lines = todos.map(
     (todo, index) => `${index + 1}. [${todo.status}] ${JSON.stringify(todo.content)}`,
   )
-  const complete = [REMINDER_PREFIX, ...lines, REMINDER_SUFFIX].join('\n')
+  const complete = [prefix, ...lines, REMINDER_SUFFIX].join('\n')
   if (complete.length <= maxChars) return complete
 
   const firstUnfinished = todos.findIndex(todo => todo.status !== 'completed')
   const before = lines.slice(0, firstUnfinished)
   const [anchor, ...after] = lines.slice(firstUnfinished) as [string, ...string[]]
   const kept: string[] = []
-  let chars = MIN_REMINDER_CHARS
+  let chars = [prefix, TRUNCATION_NOTICE, REMINDER_SUFFIX].join('\n').length
   const take = (line: string, prepend = false): boolean => {
     const lineChars = `\n${line}`.length
     if (chars + lineChars > maxChars) return false
@@ -96,11 +110,11 @@ function renderReminder(todos: readonly TodoItem[], maxChars: number): string {
       if (!take(line, true)) break
     }
   }
-  return [REMINDER_PREFIX, ...kept, TRUNCATION_NOTICE, REMINDER_SUFFIX].join('\n')
+  return [prefix, ...kept, TRUNCATION_NOTICE, REMINDER_SUFFIX].join('\n')
 }
 
 /**
- * Register the host-only `todoReminder` projection unit and pre-step reminder injection.
+ * Register log-backed periodic reminders and optional once-per-turn completion reconciliation.
  * @param ctx - plugin context carrying the tool registry, session projections, and agent events.
  * @param config - resolved interval and character-limit settings.
  * @returns when the projection registration is ready.
@@ -113,30 +127,46 @@ export async function installTodoReminder(
 
   const projectionReady = ctx.sessionProjections.register({
     key: 'todoReminder',
-    stateVersion: 1,
+    stateVersion: 2,
     stateSchema: todoReminderStateSchema,
     init: () => ({
       unfinishedTodos: null,
       assistantMessagesSinceAnchor: 0,
+      writtenThisTurn: false,
+      turnEndReminded: false,
+      normalReply: false,
     }),
     apply: (state, event) => {
+      if (event.type === 'turn/start') {
+        return { ...state, writtenThisTurn: false, turnEndReminded: false, normalReply: false }
+      }
+      if (event.type === 'assistant/attempt') return { ...state, normalReply: false }
       if (event.type === 'todo/write') {
         const todos = event.data.todos
         const unfinishedTodos = todos.some(todo => todo.status !== 'completed') ? todos : null
         return {
+          ...state,
+          writtenThisTurn: true,
           unfinishedTodos,
           assistantMessagesSinceAnchor: 0,
         }
       }
       if (event.type === 'user/message' && event.data.source.kind === REMINDER_SOURCE_NAME) {
-        return state.assistantMessagesSinceAnchor === 0
-          ? state
-          : { ...state, assistantMessagesSinceAnchor: 0 }
-      }
-      if (event.type === 'assistant/message' && state.unfinishedTodos !== null) {
         return {
           ...state,
-          assistantMessagesSinceAnchor: state.assistantMessagesSinceAnchor + 1,
+          assistantMessagesSinceAnchor: 0,
+          turnEndReminded: state.turnEndReminded || event.data.source.beforeTurnEnd === true,
+        }
+      }
+      if (event.type === 'assistant/message') {
+        const finish = event.data.stream.findLast(record => record.type === 'chunk' && record.chunk.type === 'finish')
+        const normalReply = event.data.interrupted !== true
+          && !event.data.message.content.some(block => block.type === 'tool-call')
+          && finish?.type === 'chunk' && finish.chunk.type === 'finish' && finish.chunk.reason.kind === 'stop'
+        return {
+          ...state,
+          assistantMessagesSinceAnchor: state.assistantMessagesSinceAnchor + Number(state.unfinishedTodos !== null),
+          normalReply,
         }
       }
       return state
@@ -153,7 +183,7 @@ export async function installTodoReminder(
     const decision = await next()
     if (decision.kind === 'reject'
       || signal.aborted
-      || ctx.tools.get(TODO_WRITE_TOOL_NAME, agent) === undefined) return decision
+      || !ctx.tools.has(TODO_WRITE_TOOL_NAME, agent)) return decision
 
     const schedule = projectionHandle.stateOf(agent.session)
     const todos = schedule.unfinishedTodos
@@ -176,5 +206,23 @@ export async function installTodoReminder(
     }
   }, { prepend: true })
 
-  await projectionReady
+  const projectionHandle = await projectionReady
+  ctx.fiber.assertActive()
+  if (config.beforeTurnEnd) {
+    ctx.on('agent/turn-stopping', ({ agent, signal }) => {
+      if (signal.aborted || !ctx.tools.has(TODO_WRITE_TOOL_NAME, agent)) return
+      const state = projectionHandle.stateOf(agent.session)
+      if (!state.writtenThisTurn || state.turnEndReminded || !state.normalReply || state.unfinishedTodos === null) return
+      const text = renderReminder(state.unfinishedTodos, maxReminderChars, TURN_END_PREFIX)
+      agent.steer(createUserMessage({
+        content: [{ type: 'text', text }],
+        source: {
+          kind: REMINDER_SOURCE_NAME,
+          beforeTurnEnd: true,
+          form: 'snapshot',
+          sections: [{ name: REMINDER_SOURCE_NAME, text }],
+        },
+      }))
+    })
+  }
 }

@@ -1,7 +1,9 @@
+const wallpaperLabels = { 'wallpaper.title': '背景壁纸', 'wallpaper.pick': '选择图片', 'wallpaper.clear': '移除壁纸', 'wallpaper.blur': '前景蒙版模糊度', 'wallpaper.error': '无法保存壁纸，请选择不超过 2 MB 的 PNG、JPEG 或 WebP 图片，并确认本地存储可用。' } as const
 /** `settings.theme` namespace dictionaries (the Appearance and font settings rows' copy). */
 
 /** Simplified Chinese dictionary (the key-set source of truth). */
 export const zh = {
+  ...wallpaperLabels,
   'appearance.title': '外观',
   'appearance.light': '浅色',
   'appearance.dark': '深色',
@@ -34,6 +36,7 @@ export type ThemeKey = keyof typeof zh
 
 /** English dictionary, checked complete against the zh key set. */
 export const en = {
+  ...wallpaperLabels,
   'appearance.title': 'Appearance',
   'appearance.light': 'Light',
   'appearance.dark': 'Dark',
@@ -63,6 +66,7 @@ export const en = {
 
 /** Japanese copy, checked against the English keys. */
 export const ja = {
+  ...wallpaperLabels,
   'appearance.title': '外観',
   'appearance.light': 'ライト',
   'appearance.dark': 'ダーク',
@@ -92,6 +96,7 @@ export const ja = {
 
 /** Spanish dictionary, checked against the English keys. */
 export const es = {
+  ...wallpaperLabels,
   'appearance.title': 'Apariencia',
   'appearance.light': 'Claro',
   'appearance.dark': 'Oscuro',
@@ -121,6 +126,7 @@ export const es = {
 
 /** French dictionary, checked against the English keys. */
 export const fr = {
+  ...wallpaperLabels,
   'appearance.title': 'Apparence',
   'appearance.light': 'Clair',
   'appearance.dark': 'Sombre',
@@ -150,6 +156,7 @@ export const fr = {
 
 /** German dictionary, checked against the English keys. */
 export const de = {
+  ...wallpaperLabels,
   'appearance.title': 'Aussehen',
   'appearance.light': 'Hell',
   'appearance.dark': 'Dunkel',
@@ -179,6 +186,7 @@ export const de = {
 
 /** Russian dictionary, checked against the English keys. */
 export const ru = {
+  ...wallpaperLabels,
   'appearance.title': 'Внешний вид',
   'appearance.light': 'Светлая',
   'appearance.dark': 'Тёмная',
@@ -208,6 +216,7 @@ export const ru = {
 
 /** Portuguese dictionary, checked against the English keys. */
 export const pt = {
+  ...wallpaperLabels,
   'appearance.title': 'Aparência',
   'appearance.light': 'Claro',
   'appearance.dark': 'Escuro',

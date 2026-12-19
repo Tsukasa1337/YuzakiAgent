@@ -9,6 +9,9 @@ export interface ProfileTemplate {
 /** Renderer composition embedded in YuzakiAgent Desktop. */
 export const DESKTOP_RENDERER_BUNDLES: readonly string[] = ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app']
 
+/** The complete, fixed bundle list embedded in YuzakiAgent Desktop. */
+export const YUZAKI_DESKTOP_BUNDLES: readonly string[] = [...DESKTOP_RENDERER_BUNDLES, '@deepseek-ai/dsh-desktop-host']
+
 /** The shipped profile templates auto-initialized on first use, by name. */
 export const PROFILE_TEMPLATES = {
   acp: {

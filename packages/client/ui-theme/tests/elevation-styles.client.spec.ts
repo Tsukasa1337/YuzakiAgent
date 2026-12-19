@@ -56,6 +56,17 @@ describe('elevation tokens', () => {
     }
   })
 
+  it('keeps the dark canvas and sidebar black below distinct elevated surfaces', () => {
+    const dark = new Map(parseRules(platformCss)
+      .filter(rule => rule.selectors.includes('body[data-ds-dark-theme]'))
+      .flatMap(rule => rule.declarations))
+    expect(dark.get('--dsw-static-neutral-1000')).toBe('rgb(0, 0, 0)')
+    expect(dark.get('--dsw-alias-bg-base')).toBe('var(--dsw-static-neutral-1000)')
+    expect(dark.get('--dsw-specific-sidebar-fill')).toBe('var(--dsw-alias-bg-base)')
+    expect([1, 2, 3].map(level => dark.get(`--dsw-alias-bg-layer-${level}`)))
+      .toEqual(['rgb(16, 16, 16)', 'rgb(24, 24, 24)', 'rgb(36, 36, 36)'])
+  })
+
   it('defines the translucent menu material for both palettes', () => {
     expect(bodyOnly.get('--dsw-mask-blur')).toBe('none')
     expect(bodyOnly.get('--dsw-menu-backdrop-filter')).toBe('blur(40px) saturate(150%)')
@@ -65,10 +76,10 @@ describe('elevation tokens', () => {
       .flatMap(rule => rule.declarations)
       .findLast(([property]) => property === token)?.[1]
     expect(value('body')).toBe('rgba(252, 253, 254, 0.7)')
-    expect(value('body[data-ds-dark-theme]')).toBe('rgba(48, 49, 54, 0.64)')
+    expect(value('body[data-ds-dark-theme]')).toBe('rgba(28, 28, 28, 0.9)')
     expect(value('body', '--dsw-specific-menu')).toBe('var(--dsw-menu-surface-fill)')
     expect(value("html[data-platform='darwin'] body", '--dsw-specific-menu')).toBe('rgba(248, 249, 250, 0.94)')
-    expect(value("html[data-platform='darwin'] body[data-ds-dark-theme]", '--dsw-specific-menu')).toBe('rgba(48, 49, 54, 0.94)')
+    expect(value("html[data-platform='darwin'] body[data-ds-dark-theme]", '--dsw-specific-menu')).toBe('rgba(28, 28, 28, 0.94)')
   })
 })
 

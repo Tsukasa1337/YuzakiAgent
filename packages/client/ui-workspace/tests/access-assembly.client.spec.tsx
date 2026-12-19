@@ -61,6 +61,7 @@ async function bench(access: ClientAccessState, options: { ungroupedSession?: Se
   runtime.ctx.provide('layout', { selectPanel: vi.fn(), beginNavigation: () => new AbortController().signal })
   runtime.releaseWorkspaceSource()
   runtime.remote.provideNamespaces({ directoryPicker: {} })
+  runtime.sessions.stubCreate(() => new Promise<SessionId>(() => {}))
   const locale = new LocaleRuntime(runtime.ctx)
   runtime.ctx.provide('locale', locale)
   runtime.slots.installLocale(locale)
@@ -140,12 +141,12 @@ describe('Workspace header actions under the page access snapshot', () => {
     const runtime = await bench(access, { ungroupedSession: 'loose' as SessionId })
     try {
       runtime.renderRoot()
-      await screen.findByText('未分组')
-      expect(screen.queryByRole('button', { name: '在“未分组”中新建会话' })).toBeNull()
+      await screen.findByRole('button', { name: '不在工作区内' })
+      expect(screen.queryByRole('button', { name: /中新建会话/ })).toBeNull()
       act(() => {
         access.update({ type: 'upsert', grant: { resource: { kind: 'global' }, actions: ['session/create'] } })
       })
-      expect(screen.queryByRole('button', { name: '在“未分组”中新建会话' })).toBeNull()
+      expect(screen.queryByRole('button', { name: /中新建会话/ })).toBeNull()
     } finally {
       await runtime.dispose()
     }

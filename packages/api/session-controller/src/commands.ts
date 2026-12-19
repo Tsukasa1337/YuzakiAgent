@@ -5,6 +5,7 @@ import { continuationProjectionDefinition, type ContinuationState } from './cont
 
 import { modelAvailable } from './catalog.ts'
 import { randomUUID } from 'node:crypto'
+import { workspaceIndependentDirectory as standaloneDirectory } from '@deepseek-ai/dsh-workspace'
 import type { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { Agent, ModelSelection as AgentModelSelection } from '@deepseek-ai/dsh-agent'
@@ -124,8 +125,9 @@ export class SessionCommandController {
    * @returns the created or reused Session identity and its preset when configured.
    */
   async create(request: SessionCreateRequest): Promise<SessionCreateValue> {
-    if (request.workspaceId !== undefined && request.cwd !== undefined) {
-      throw new RemoteError('gateway/bad-request', 'session.create accepts workspaceId or cwd, not both', {})
+    if ((request.workspaceId !== undefined && request.cwd !== undefined)
+      || (request.standalone === true && (request.workspaceId !== undefined || request.cwd !== undefined))) {
+      throw new RemoteError('gateway/bad-request', 'session.create accepts only one of workspaceId, cwd, or standalone', {})
     }
     let workspace: Workspace | undefined
     if (request.workspaceId !== undefined) {
@@ -136,7 +138,9 @@ export class SessionCommandController {
         })
       }
     }
-    const cwd = workspace?.path ?? request.cwd ?? this.defaultCwd
+    const standalone = request.standalone === true
+    // The private directory gives file and terminal tools a stable location without registering a Workspace.
+    const cwd = standalone ? standaloneDirectory() : workspace?.path ?? request.cwd ?? this.defaultCwd
     let created: ApiSessionCreated
     try {
       created = await this.agents.createSession({
@@ -144,7 +148,9 @@ export class SessionCommandController {
         cwd,
         ...(request.agentPreset === undefined ? {} : { agentPreset: request.agentPreset }),
         reusable: sessionId => !this.ctx.workspaceRegistry.archivedSessionIds.includes(sessionId)
-          && (workspace === undefined || workspace.sessionIds.includes(sessionId)),
+          && (standalone
+            ? !this.ctx.workspaceRegistry.list().some(item => item.sessionIds.includes(sessionId))
+            : (workspace === undefined || workspace.sessionIds.includes(sessionId))),
       })
     } catch (error) {
       this.rejectCreation(error)

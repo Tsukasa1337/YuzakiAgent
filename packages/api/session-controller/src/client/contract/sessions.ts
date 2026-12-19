@@ -106,6 +106,8 @@ export interface ISessions {
   create(opts?: {
     workspaceId?: WorkspaceId
     cwd?: string
+    /** True creates an unowned session in YuzakiAgent's private working directory. */
+    standalone?: boolean
     sessionId?: SessionId
     agentPreset?: string
   }): Promise<SessionId>

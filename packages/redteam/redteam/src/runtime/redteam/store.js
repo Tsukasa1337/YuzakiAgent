@@ -29,7 +29,7 @@ export const inject = []
 function resolveRoot(config) {
   if (config && typeof config.root === 'string' && config.root.length > 0) return config.root
   if (process.env.REDTEAM_HOME) return process.env.REDTEAM_HOME
-  const home = process.env.DSH_HOME || join(homedir(), '.dsh')
+  const home = process.env.YUZAKI_HOME || process.env.DSH_HOME || join(homedir(), '.yuzaki-agent')
   return join(home, 'redteam')
 }
 

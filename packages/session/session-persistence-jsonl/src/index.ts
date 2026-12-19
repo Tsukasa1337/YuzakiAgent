@@ -80,6 +80,7 @@ export type { JsonlCompression } from './format.ts'
  * log, so the memo only needs the sessions in flight between those steps.
  */
 const COLD_LOG_MEMO_MAX_ENTRIES = 2
+const DEFAULT_MAX_MEMO_BYTES = 8 * 1024 * 1024
 
 const DEFAULT_COMPRESSION: JsonlCompression = 'zstd'
 /**
@@ -123,6 +124,8 @@ export interface Config {
    * fingerprints). Defaults to 3.
    */
   listConcurrency?: number
+  /** Maximum plaintext bytes per current log retained for handoff; zero disables strong retention. */
+  maxMemoBytes?: number
 }
 
 /** Logical header paired with the catalog's selected physical-generation classification. */
@@ -364,7 +367,7 @@ export class JsonlSessionPersistence extends SessionPersistence {
    * for an id invalidates its entry; a foreign write misses through the
    * revision guard.
    */
-  private readonly coldLogMemo = new Map<SessionId, StoredLog>()
+  private readonly coldLogMemo = new Map<SessionId, StoredLog | WeakRef<CurrentStoredLog>>()
   /**
    * Generation headers observed by the latest complete listing, keyed by
    * source path and guarded by the stat-derived revision, so a listing reads
@@ -759,12 +762,8 @@ export class JsonlSessionPersistence extends SessionPersistence {
       )
     }
     const probe = fileRevision(await stat(selected.sourcePath, { bigint: true }))
-    const memoized = this.coldLogMemo.get(id)
-    if (memoized?.status === 'current' && memoized.revision === probe) {
-      this.coldLogMemo.delete(id)
-      this.coldLogMemo.set(id, memoized)
-      return memoized
-    }
+    const hit = this.currentMemo(id, probe)
+    if (hit !== undefined) return hit
     const current = await readStableJsonlFile(selected.sourcePath, signal)
     return this.decodeStoredLog(
       selected.sourcePath,
@@ -784,7 +783,7 @@ export class JsonlSessionPersistence extends SessionPersistence {
   ): Promise<PreparedStoredLog> {
     signal.throwIfAborted()
     const memoized = this.coldLogMemo.get(id)
-    if (memoized?.status === 'prepared' && memoized.revision === sourceRevision) {
+    if (!(memoized instanceof WeakRef) && memoized?.status === 'prepared' && memoized.revision === sourceRevision) {
       try {
         await memoized.validateRelatedSources()
       } catch (error: unknown) {
@@ -945,12 +944,8 @@ export class JsonlSessionPersistence extends SessionPersistence {
   async readStoredLog(path: string, expectedId: SessionId, signal?: AbortSignal): Promise<CurrentStoredLog> {
     signal?.throwIfAborted()
     const probe = fileRevision(await stat(path, { bigint: true }))
-    const memoized = this.coldLogMemo.get(expectedId)
-    if (memoized?.status === 'current' && memoized.revision === probe) {
-      this.coldLogMemo.delete(expectedId)
-      this.coldLogMemo.set(expectedId, memoized)
-      return memoized
-    }
+    const hit = this.currentMemo(expectedId, probe)
+    if (hit !== undefined) return hit
     const { bytes, identity } = await readStableJsonlFile(path, signal)
     return this.decodeStoredLog(path, expectedId, bytes, fileRevision(identity), signal)
   }
@@ -964,6 +959,7 @@ export class JsonlSessionPersistence extends SessionPersistence {
     signal?: AbortSignal,
   ): Promise<CurrentStoredLog> {
     let parsed: {
+      committedBytes: number
       meta: SessionHeader
       inheritedEventCount: SessionLogOffsetType
       events: SessionEvent[]
@@ -978,6 +974,7 @@ export class JsonlSessionPersistence extends SessionPersistence {
         const { meta, inheritedEventCount, events, committedBytes } = scanLog(buffer)
         signal?.throwIfAborted()
         parsed = {
+          committedBytes,
           meta,
           inheritedEventCount,
           events,
@@ -1004,19 +1001,30 @@ export class JsonlSessionPersistence extends SessionPersistence {
     assertStoredId(expectedId, parsed.meta)
     const location = this.locate(parsed.meta)
     validateStoredEvents(parsed.meta, parsed.events, location)
-    const { events, ...rest } = parsed
+    const { events, committedBytes, ...rest } = parsed
     const stored: CurrentStoredLog = {
       status: 'current',
       ...rest,
       ...freezeStoredEvents(events),
       revision,
     }
-    this.memoizeStoredLog(expectedId, stored)
+    const limit = this.config.maxMemoBytes ?? DEFAULT_MAX_MEMO_BYTES
+    this.memoizeStoredLog(expectedId, committedBytes > limit ? new WeakRef(stored) : stored)
     return stored
   }
 
+  /** Refresh recency without promoting a large log to a strong reference. */
+  private currentMemo(id: SessionId, revision: PersistenceRevision): CurrentStoredLog | undefined {
+    const entry = this.coldLogMemo.get(id)
+    if (entry === undefined) return undefined
+    const log = entry instanceof WeakRef ? entry.deref() : entry
+    if (log?.status !== 'current' || log.revision !== revision) return undefined
+    this.memoizeStoredLog(id, entry)
+    return log
+  }
+
   /** Insert one parsed log into the bounded handoff cache. */
-  private memoizeStoredLog(id: SessionId, stored: StoredLog): void {
+  private memoizeStoredLog(id: SessionId, stored: StoredLog | WeakRef<CurrentStoredLog>): void {
     this.coldLogMemo.delete(id)
     this.coldLogMemo.set(id, stored)
     for (const oldest of this.coldLogMemo.keys()) {
@@ -1139,6 +1147,7 @@ export class JsonlSessionPersistence extends SessionPersistence {
     buffer: Buffer,
     signal?: AbortSignal,
   ): Promise<{
+    committedBytes: number
     meta: SessionHeader
     inheritedEventCount: SessionLogOffsetType
     events: SessionEvent[]
@@ -1181,6 +1190,7 @@ export class JsonlSessionPersistence extends SessionPersistence {
       if (tornStart === undefined) {
         const prefix = scanner.finish()
         return {
+          committedBytes: prefix.committedBytes,
           meta: prefix.meta,
           inheritedEventCount: prefix.inheritedEventCount,
           events: prefix.events,
@@ -1206,6 +1216,7 @@ export class JsonlSessionPersistence extends SessionPersistence {
       const prefix = scanner.finish()
       return {
         meta: prefix.meta,
+        committedBytes: prefix.committedBytes,
         inheritedEventCount: prefix.inheritedEventCount,
         events: prefix.events,
         tornTruncateTo: tornStart,
@@ -1994,6 +2005,7 @@ export const name = 'session-persistence-jsonl'
 export const Config: z<Config> = z.object({
   root: z.string().required(),
   compression: JsonlCompressionSchema,
+  maxMemoBytes: z.natural().min(0).default(DEFAULT_MAX_MEMO_BYTES),
   listConcurrency: z.natural().min(1).default(DEFAULT_LIST_CONCURRENCY),
 })
 

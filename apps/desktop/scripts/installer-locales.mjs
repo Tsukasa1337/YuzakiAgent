@@ -10,9 +10,7 @@ const defaultDirectory = fileURLToPath(new URL('../installer/locales/', import.m
  * @returns {{id: string, nsisLanguage: string, strings: Record<string, string>, uninstaller: Record<string, string>}[]} Complete language resources.
  */
 export function readInstallerLocales(directory = defaultDirectory) {
-  const locales = readdirSync(directory).filter(name => name.endsWith('.json')).sort((a, b) =>
-    a === 'en_US.json' ? -1 : b === 'en_US.json' ? 1 : a.localeCompare(b)).map(name => {
-    if (!/^[a-z]{2}_[A-Z]{2}\.json$/u.test(name)) throw new Error(`${name}: invalid installer language filename`)
+  const locales = readdirSync(directory).filter(name => name === 'zh_CN.json').map(name => {
     /** @type {unknown} */
     const resource = JSON.parse(readFileSync(`${directory}/${name}`, 'utf8'))
     if (typeof resource !== 'object' || resource === null || !('nsisLanguage' in resource)
@@ -36,25 +34,12 @@ export function readInstallerLocales(directory = defaultDirectory) {
     return { id: name.slice(0, -5), nsisLanguage: resource.nsisLanguage, strings,
       uninstaller: dictionary('uninstaller' in resource ? resource.uninstaller : undefined) }
   })
-  for (const id of ['en_US', 'zh_CN', 'ja_JP', 'es_ES', 'fr_FR', 'de_DE', 'ru_RU', 'pt_BR']) {
-    if (!locales.some(locale => locale.id === id)) throw new Error(`installer locales: missing ${id}.json`)
+  const chinese = locales[0]
+  if (!chinese || chinese.nsisLanguage !== 'SIMPCHINESE' || !Object.keys(chinese.strings).length) {
+    throw new Error('installer locales: expected Simplified Chinese strings in zh_CN.json')
   }
-  const english = locales.find(locale => locale.id === 'en_US')
-  if (!english || Object.keys(english.strings).length === 0) throw new Error('installer locales: missing English strings')
-  if (Object.keys(english.uninstaller).sort().join(',') !== 'finished,welcome') throw new Error('installer locales: expected uninstaller welcome and finished text')
-  const languages = new Set()
-  for (const locale of locales) {
-    if (languages.has(locale.nsisLanguage)) throw new Error(`${locale.id}: duplicate NSIS language ${locale.nsisLanguage}`)
-    languages.add(locale.nsisLanguage)
-    for (const field of ['strings', 'uninstaller']) {
-      const expected = english[field]
-      const actual = locale[field]
-      if (Object.keys(expected).sort().join(',') !== Object.keys(actual).sort().join(',')) throw new Error(`${locale.id}: ${field} keys differ from English`)
-      for (const [key, text] of Object.entries(expected)) {
-        const placeholders = (/** @type {string} */ value) => (value.match(/%.?|(?<![A-Za-z0-9/])\/[A-Z][A-Z_]*(?:=[\w-]+)?/gu) ?? []).join(',')
-        if (placeholders(text) !== placeholders(actual[key])) throw new Error(`${locale.id}: ${key} changes format placeholders or commands`)
-      }
-    }
+  if (Object.keys(chinese.uninstaller).sort().join(',') !== 'finished,welcome') {
+    throw new Error('installer locales: expected uninstaller welcome and finished text')
   }
   return locales
 }
@@ -73,5 +58,5 @@ export function renderInstallerStrings(locales) {
 
 if (import.meta.main) {
   const locales = readInstallerLocales()
-  console.log(`verify-installer-locales: ${locales.length} languages have matching keys and format placeholders.`)
+  console.log(`verify-installer-locales: ${locales[0].id} is the only installer language.`)
 }

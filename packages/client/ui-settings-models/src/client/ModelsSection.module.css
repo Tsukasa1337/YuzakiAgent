@@ -4,18 +4,19 @@
  * under the dark theme. */
 
 .section {
+  padding: 8px 0;
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: var(--dsh-settings-section-gap);
   max-width: 720px;
   color: var(--dsw-alias-label-primary);
 }
 
 .title {
   margin: 0;
-  font-size: 16px;
-  line-height: 24px;
-  font-weight: 500;
+  font-size: var(--dsh-settings-title-size);
+  line-height: 28px;
+  font-weight: 600;
   color: var(--dsw-alias-label-primary);
 }
 
@@ -53,8 +54,8 @@
 .rowCard {
   border: 0.5px solid var(--dsw-alias-settings-card-stroke);
   background: var(--dsw-alias-settings-card-fill);
-  border-radius: var(--dsw-radius-xl);
-  padding: 12px 14px;
+  border-radius: var(--dsh-settings-card-radius);
+  padding: 12px var(--dsh-settings-card-inset);
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -472,14 +473,14 @@
 .addButton {
   /* Overrides the shared button base above: this is not a pill sitting in a
      footer but the last slot of the provider list, so it fills the row and
-     repeats the row cards' corner. Dashed, like every other "nothing here yet"
-     affordance on this page, to read as a place rather than a command. */
+     repeats the row cards' corner. */
   flex: 1 1 0;
   min-width: 180px;
   gap: 6px;
   height: 44px;
-  border: 1px dashed var(--dsw-alias-border-l3);
-  border-radius: var(--dsw-radius-xl);
+  border: 0.5px solid var(--dsw-alias-settings-card-stroke);
+  border-radius: var(--dsh-settings-card-radius);
+  background: var(--dsw-alias-settings-card-fill);
 }
 
 /* The add card's mode switch with the one-line purpose of the chosen mode

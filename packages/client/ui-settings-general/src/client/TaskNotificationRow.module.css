@@ -1,0 +1,4 @@
+.group { display: grid; color: var(--dsw-alias-label-primary); }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; }
+.row + .row { border-top: 0.5px solid var(--dsw-alias-border-l2); }
+.row select { color: inherit; background: var(--dsw-alias-bg-module-platform); font: inherit; border: 0; border-radius: var(--dsw-radius-sm); padding: 6px 8px; max-width: 60%; }

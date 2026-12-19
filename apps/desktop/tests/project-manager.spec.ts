@@ -42,8 +42,8 @@ afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
 })
 
-describe('desktop external plugin profile', () => {
-  it('preserves installed packages, profile state, and the lockfile when preparing a launch', async () => {
+describe('desktop fixed profile', () => {
+  it('removes third-party bundles while preserving installed files, dependencies, and the lockfile', async () => {
     const { manager } = setup()
     await manager.applyRelease()
     seedPlugin(manager)
@@ -67,11 +67,17 @@ describe('desktop external plugin profile', () => {
       'node_modules/plugin/package.json',
       'node_modules/plugin/bundle.yml',
     ]
-    const before = files.map(file => readFileSync(join(profile, file), 'utf8'))
-
+    const preserved = files.slice(1).map(file => readFileSync(join(profile, file), 'utf8'))
     await expect(manager.applyRelease()).resolves.toBeUndefined()
 
-    expect(files.map(file => readFileSync(join(profile, file), 'utf8'))).toEqual(before)
+    expect(readProfileManifest('dsh', profile).dsh?.profile?.bundles).toEqual([
+      '@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', '@deepseek-ai/dsh-desktop-host',
+    ])
+    expect(JSON.parse(readFileSync(manifestPath, 'utf8')) as unknown).toMatchObject({
+      dependencies: { plugin: '1.0.0', [name]: '1.0.0' },
+    })
+    expect(files.slice(1).map(file => readFileSync(join(profile, file), 'utf8'))).toEqual(preserved)
+    expect(readFileSync(join(profile, 'pnpm-lock.yaml'), 'utf8')).toBe('lockfileVersion: 9.0\n')
     expect(lstatSync(path).isDirectory()).toBe(true)
     expect(lstatSync(join(profile, 'node_modules/plugin')).isDirectory()).toBe(true)
   })
@@ -227,7 +233,7 @@ describe('desktop external plugin profile', () => {
     expect(readFileSync(join(manager.paths.profile, 'node_modules/plugin/bundle.yml'), 'utf8')).toBe('[]\n')
   })
 
-  it('preserves plugin files without running pnpm when bundled Node changes', async () => {
+  it('keeps third-party files installed but inactive when bundled Node changes', async () => {
     const { root, manager } = setup()
     await manager.applyRelease()
     seedPlugin(manager)
@@ -235,7 +241,7 @@ describe('desktop external plugin profile', () => {
     runtimeFixture(dsh, '1.1.0', '24.18.0')
     const next = new DesktopProjectManager(manager.paths, { ...manager.runtime, dsh })
     await next.applyRelease()
-    expect(plugins(next)).toEqual([{ name: 'plugin', version: '1.0.0', enabled: true }])
+    expect(plugins(next)).toEqual([{ name: 'plugin', version: '1.0.0', enabled: false }])
   })
 
   it('allows peer version mismatches to reach Host startup and remain available for recovery', async () => {
@@ -332,14 +338,13 @@ describe('desktop link-backend projections', () => {
 })
 
 
-it('adds the Desktop bundle to an existing profile before third-party overrides only once', () => {
+it('replaces bundles in an existing profile with the fixed desktop roster', () => {
   const root = temporaryRoot()
   createPluginProfile(root)
   const manifest = readProfileManifest('test', root)
   writeProfileManifest(root, { ...manifest, dsh: { profile: { bundles: ['@deepseek-ai/dsh-web-app', 'third-party'] } } })
   createPluginProfile(root)
   createPluginProfile(root)
-  expect(readProfileManifest('test', root).dsh?.profile?.bundles).toEqual([
-    '@deepseek-ai/dsh-web-app', '@deepseek-ai/dsh-desktop-host', 'third-party',
-  ])
+  const expected = ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', '@deepseek-ai/dsh-desktop-host']
+  expect(readProfileManifest('test', root).dsh?.profile?.bundles).toEqual(expected)
 })

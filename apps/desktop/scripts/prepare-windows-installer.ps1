@@ -68,7 +68,30 @@ if ($TestProgress -or $CompileProgressOnly) {
     }
 }
 Add-Type -AssemblyName System.Drawing
-foreach ($asset in @('brand', 'brand-2x', 'brand-dark', 'brand-dark-2x', 'uninstaller-sidebar')) {
+# Both NSIS and the native progress surface consume the same opaque, DPI-specific bitmaps.
+$fonts = [Drawing.Text.PrivateFontCollection]::new()
+try {
+    $fonts.AddFontFile([IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../../packages/client/ui-theme/src/styles/JetBrainsMono-Bold.ttf')))
+    foreach ($asset in @('brand', 'brand-2x', 'brand-dark', 'brand-dark-2x')) {
+        $scale = if ($asset.EndsWith('-2x')) { 2 } else { 1 }
+        $dark = $asset.Contains('dark')
+        $bitmap = [Drawing.Bitmap]::new((600 * $scale), (196 * $scale), [Drawing.Imaging.PixelFormat]::Format24bppRgb)
+        $graphics = [Drawing.Graphics]::FromImage($bitmap)
+        $font = [Drawing.Font]::new($fonts.Families[0], (48 * $scale), [Drawing.FontStyle]::Bold, [Drawing.GraphicsUnit]::Pixel)
+        $format = [Drawing.StringFormat]::new()
+        try {
+            $ink = [Drawing.Color]::FromArgb(21, 21, 23)
+            $graphics.Clear($(if ($dark) { $ink } else { [Drawing.Color]::White }))
+            $brush = if ($dark) { [Drawing.Brushes]::White } else { [Drawing.Brushes]::Black }
+            $format.Alignment = $format.LineAlignment = [Drawing.StringAlignment]::Center
+            $graphics.TextRenderingHint = [Drawing.Text.TextRenderingHint]::AntiAliasGridFit
+            $graphics.DrawString('YuzakiAgent', $font, $brush, [Drawing.RectangleF]::new(0, 0, $bitmap.Width, $bitmap.Height), $format)
+            $bitmap.Save((Join-Path $output "$asset.bmp"), [Drawing.Imaging.ImageFormat]::Bmp)
+        } finally { $format.Dispose(); $font.Dispose(); $graphics.Dispose(); $bitmap.Dispose() }
+    }
+} finally { $fonts.Dispose() }
+
+foreach ($asset in @('uninstaller-sidebar')) {
     $image = [Drawing.Image]::FromFile((Join-Path $installerRoot "assets/$asset.png"))
     try {
         $bitmap = [Drawing.Bitmap]::new($image.Width, $image.Height, [Drawing.Imaging.PixelFormat]::Format24bppRgb)

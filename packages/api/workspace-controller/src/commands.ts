@@ -4,6 +4,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
+import { isWorkspaceIcon } from '@deepseek-ai/dsh-workspace'
 import type { Workspace } from '@deepseek-ai/dsh-workspace'
 import {
   WorkspaceActiveSessionError,
@@ -49,13 +50,16 @@ export class WorkspaceCommands {
    * @returns the Workspace and whether this call created it.
    */
   create(request: WorkspaceCreateRequest): Promise<WorkspaceCreateValue> {
+    if (request.icon !== undefined && !isWorkspaceIcon(request.icon)) {
+      return Promise.reject(new RemoteError('gateway/bad-request', 'Unknown Workspace icon', {}))
+    }
     return this.enqueue(async () => {
       try {
         const existing = await this.ctx.workspaceRegistry.resolveByPath(request.path)
         if (existing !== undefined) {
           return { workspace: workspaceView(existing), created: false }
         }
-        const workspace = await this.ctx.workspaceRegistry.create(request.path)
+        const workspace = await this.ctx.workspaceRegistry.create(request.path, undefined, request.icon)
         return { workspace: workspaceView(workspace), created: true }
       } catch (error) {
         if (remoteErrorOf(error) !== undefined) throw error
@@ -79,8 +83,12 @@ export class WorkspaceCommands {
     if (title === '') {
       return Promise.reject(new RemoteError('gateway/bad-request', 'Workspace rename requires a non-blank title', {}))
     }
+    if (request.icon !== undefined && !isWorkspaceIcon(request.icon)) {
+      return Promise.reject(new RemoteError('gateway/bad-request', 'Unknown Workspace icon', {}))
+    }
     return this.enqueue(async () => {
       const workspace = this.requireWorkspace(request.workspaceId)
+      const icon = request.icon ?? workspace.icon
       if (title !== workspace.title) {
         if (this.ctx.workspaceRegistry.list().some(candidate =>
           candidate.id !== workspace.id && candidate.title === title)) {
@@ -90,7 +98,9 @@ export class WorkspaceCommands {
             { name: title },
           )
         }
-        await workspace.setTitle(title)
+      }
+      if (title !== workspace.title || icon !== workspace.icon) {
+        await workspace.setPresentation(title, icon)
       }
       return { workspace: workspaceView(workspace) }
     })

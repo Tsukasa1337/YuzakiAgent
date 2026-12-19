@@ -108,6 +108,8 @@ export interface SessionSummary {
   readonly parentSessionId?: SessionId
   readonly origin?: SessionOrigin
   readonly cwd?: string
+  /** This conversation is not attached to a registered Workspace. */
+  readonly standalone?: boolean
   readonly projections?: SessionProjectionHints
 }
 
@@ -209,10 +211,12 @@ export interface SessionSearchValue {
 
 /** Request for a Session for a new conversation. */
 export interface SessionCreateRequest {
-  /** Workspace the Session joins; exclusive with `cwd`. */
+  /** Workspace the Session joins; exclusive with `cwd` and `standalone`. */
   readonly workspaceId?: WorkspaceId
-  /** Directory the Session owns when no Workspace is named. */
+  /** Directory the Session owns when no Workspace is named; exclusive with `standalone`. */
   readonly cwd?: string
+  /** Create a session outside every Workspace, in YuzakiAgent's private working directory. Exclusive with `workspaceId` and `cwd`. */
+  readonly standalone?: boolean
   /** Blank Session to reuse while it is reusable, or the identity of a new Session when none is stored under it. */
   readonly sessionId?: SessionId
   /** Preset the Session runs, replacing a reused Session's recorded preset; the configured default when omitted. */

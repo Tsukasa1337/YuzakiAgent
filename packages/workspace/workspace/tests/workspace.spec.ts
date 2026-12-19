@@ -147,6 +147,7 @@ function record(path: string, sessionIds: string[], createdAt = '2026-07-24T00:0
   return {
     path,
     title: basename(path),
+    icon: 'folder',
     sessionIds: sessionIds.map(brandString<SessionId>),
     createdAt,
     updatedAt: createdAt,
@@ -400,6 +401,29 @@ describe('WorkspaceRegistry create and lookup', () => {
     expect(storedState(pool).workspaceIds).toEqual([second.id, first.id])
     expect(await registry.resolveByPath(alias)).toBe(first)
     expect(await registry.resolveByPath(await makeDir('unowned'))).toBeUndefined()
+  })
+
+  it('persists project glyphs, preserves them on path reuse, and commits presentation atomically', async () => {
+    const dir = await makeDir('styled')
+    const result = await harness()
+    const workspace = await result.registry.create(dir, 'Styled', 'code')
+    expect(workspace.icon).toBe('code')
+    const reused = await result.registry.create(dir, 'Ignored', 'terminal')
+    expect(reused).toBe(workspace)
+    expect(reused.title).toBe('Styled')
+    expect(reused.icon).toBe('code')
+    await workspace.setPresentation('Renamed', 'sparkle')
+    expect(workspace.title).toBe('Renamed')
+    expect(workspace.icon).toBe('sparkle')
+    expect(storedRecord(result.pool, workspace.id)).toMatchObject({ title: 'Renamed', icon: 'sparkle', createdAt: workspace.createdAt })
+    result.pool.failNextWrites = 1
+    await expect(workspace.setPresentation('Lost', 'users')).rejects.toThrow(/injected/)
+    expect(workspace.title).toBe('Renamed')
+    expect(workspace.icon).toBe('sparkle')
+    await result.fiber.dispose()
+    const restored = await harness({ pool: result.pool })
+    expect(restored.registry.get(workspace.id)).toMatchObject({ title: 'Renamed', icon: 'sparkle' })
+    await restored.fiber.dispose()
   })
 
   it('serializes concurrent same-path creates into one entity', async () => {

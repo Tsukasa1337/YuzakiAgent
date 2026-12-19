@@ -17,6 +17,15 @@ export const DEFAULT_DSH_HOME_DISPLAY = `~/${DSH_HOME_DIR_NAME}`
 /** Environment variable that overrides the default DeepSeek Harness home. */
 export const DSH_HOME_ENV = 'DSH_HOME'
 
+/** Directory name for YuzakiAgent's own data and configuration under the operating-system home. */
+export const YUZAKI_HOME_DIR_NAME = '.yuzaki-agent'
+
+/** Stable user-facing display form for the default YuzakiAgent home. */
+export const DEFAULT_YUZAKI_HOME_DISPLAY = `~/${YUZAKI_HOME_DIR_NAME}`
+
+/** Environment variable that selects YuzakiAgent's private home without changing DeepSeek Harness. */
+export const YUZAKI_HOME_ENV = 'YUZAKI_HOME'
+
 /** Directory name for the default shared agent configuration root under the OS home. */
 export const AGENTS_HOME_DIR_NAME = '.agents'
 
@@ -134,6 +143,17 @@ function rootDisplay(resolvedRoot: string, defaultRoot: string, defaultLabel: st
  */
 export function resolveDshHome(configured?: string, env: Record<string, string | undefined> = process.env): string {
   return resolveRoot(configured, env, DSH_HOME_ENV, defaultDshHome)
+}
+
+/**
+ * Resolve YuzakiAgent's own user-data root, independently of DeepSeek Harness.
+ * Precedence, highest first: an explicit path, a nonblank `$YUZAKI_HOME`, then `~/.yuzaki-agent`.
+ * @param configured - explicit YuzakiAgent home path, which has highest precedence.
+ * @param env - environment mapping used to read `YUZAKI_HOME`; `DSH_HOME` is deliberately ignored.
+ * @returns the normalized absolute YuzakiAgent home path.
+ */
+export function resolveYuzakiHome(configured?: string, env: Record<string, string | undefined> = process.env): string {
+  return resolveRoot(configured, env, YUZAKI_HOME_ENV, () => join(homedir(), YUZAKI_HOME_DIR_NAME))
 }
 
 /**

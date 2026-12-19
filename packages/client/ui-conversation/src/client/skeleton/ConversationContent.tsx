@@ -33,6 +33,7 @@ export function ConversationContent(props: ConversationContentProps) {
     sessionId === undefined ? undefined : snapshot.get(sessionId)?.pendingInteraction)
   const inputState = useInput(s => s)
   const cwd = useSessions(s => sessionId === undefined ? undefined : s.byId[sessionId]?.cwd)
+  const standalone = useSessions(s => sessionId !== undefined && s.byId[sessionId]?.standalone === true)
   const workspaces = useWorkspaces(s => s)
   // A plugin this package cannot import (ui-model-selection) says this session cannot
   // send; its reason is already localized by whoever raised it.
@@ -122,15 +123,17 @@ export function ConversationContent(props: ConversationContentProps) {
   // A title still automatic reads in the reader's language, matching the
   // sidebar row the same Workspace has there.
   const storedChipTitle = pendingWorkspace?.title
-    ?? (sessionId === undefined
-      ? undefined
-      : sessionWorkspace?.title
+    ?? (standalone
+      ? t('workspace.standalone')
+      : sessionId === undefined
+        ? undefined
+        : sessionWorkspace?.title
         ?? (workspaces.phase === 'ready' || cwd === undefined || cwd === ''
           ? undefined
           : workspaceLabel(cwd)))
   const chipTitle = storedChipTitle === undefined
     ? undefined
-    : workspaceDisplayTitle(storedChipTitle, t('workspace.defaultName'))
+    : standalone ? storedChipTitle : workspaceDisplayTitle(storedChipTitle, t('workspace.defaultName'))
 
   const toggleWorkspacePicker = useCallback((): void => { setPickerOpen(open => !open) }, [])
   const heroWorkspaceRow = (
@@ -141,7 +144,7 @@ export function ConversationContent(props: ConversationContentProps) {
         renderSlot={renderSlot}
         // A mark describes this Session, so it shows only while the control names this Session's workspace: not on
         // the placeholder, and not while a picked workspace is waiting for its own Session.
-        marked={marked && sessionId !== undefined && chipTitle !== undefined && pendingWorkspace === undefined}
+        marked={marked && sessionId !== undefined && chipTitle !== undefined && pendingWorkspace === undefined && !standalone}
         menuOpen={pickerOpen}
         onClick={toggleWorkspacePicker}
         t={t}
@@ -157,6 +160,14 @@ export function ConversationContent(props: ConversationContentProps) {
             setPendingWorkspaceId(current => current === workspaceId ? undefined : current)
           })
         },
+        ...(props.onStandaloneSelected === undefined ? {} : {
+          onPickStandalone: () => {
+            setPickerOpen(false)
+            setPendingWorkspaceId(undefined)
+            void props.onStandaloneSelected?.(moveDraft).catch(() => undefined)
+          },
+          selectedStandalone: standalone && pendingWorkspaceId === undefined,
+        }),
         onClose: () => { setPickerOpen(false) },
       })}
       {renderSlot('conversation.hero.agentPreset', {})}
@@ -194,7 +205,7 @@ export function ConversationContent(props: ConversationContentProps) {
 
   const composerBar = (
     <div className={clsx(css.composerStack, hero && css.composerHero)}>
-      {hero && <HeroShell t={t} renderSlot={renderSlot} headline={props.headline} standalone={props.variant !== 'embedded'} />}
+      {hero && <HeroShell key={sessionId ?? 'new-session'} t={t} renderSlot={renderSlot} headline={props.headline} standalone={props.variant !== 'embedded'} />}
       {hero && heroWorkspaceRow}
       {zone !== undefined && renderSlot('conversation.input.dock', zone)}
       {inputBar}

@@ -389,7 +389,7 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
     searchResultLimit: sessions.searchResultLimit,
     requestSessionRename,
     notifyArchivedNotOpenable: () => { notify({ kind: 'archivedNotOpenable' }) },
-    renameWorkspace: async (workspaceId, title) => { await workspaces.rename(workspaceId, title) },
+    renameWorkspace: async (workspaceId, title, icon) => { await workspaces.rename(workspaceId, title, icon) },
     deleteWorkspace: async (workspaceId) => { await workspaces.delete(workspaceId) },
     insertWorkspaceBefore: async (workspaceId, beforeWorkspaceId) => {
       await workspaces.insertBefore(workspaceId, beforeWorkspaceId)

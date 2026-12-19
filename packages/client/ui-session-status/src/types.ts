@@ -20,7 +20,7 @@ export type SessionReadAction =
 /** Reconnect baseline followed by complete replacement records. */
 export type SessionReadFrame =
   | { readonly type: 'baseline'; readonly items: readonly SessionReadState[] }
-  | { readonly type: 'changed'; readonly state: SessionReadState }
+  | { readonly type: 'changed'; readonly state: SessionReadState; readonly outcome?: 'completed' | 'failed' }
 
 declare module '@deepseek-ai/dsh-typert-protocol' {
   interface RemoteErrorDetailsMap {

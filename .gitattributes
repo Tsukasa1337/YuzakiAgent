@@ -6,6 +6,9 @@
 * text=auto eol=lf
 *.cmd text eol=crlf
 
+# Vendored npm payloads and their license/docs remain byte-for-byte upstream.
+thirdparty/** -whitespace
+
 *.pdf binary
 
 # Generated machine files, hash records, verbatim code/schema dumps, and

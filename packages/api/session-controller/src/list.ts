@@ -10,6 +10,7 @@ import type { ProjectionSnapshot } from '@deepseek-ai/dsh-session-projection'
 import { SessionQueryError, type SessionRecord, type SessionSearchCursor } from '@deepseek-ai/dsh-session-query'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import { z } from 'zod'
+import { isWorkspaceIndependentDirectory as isStandaloneDirectory } from '@deepseek-ai/dsh-workspace'
 import {
   SESSION_SEARCH_RESULT_LIMIT,
   SESSION_SEARCH_SNIPPET_MAX_CODE_POINTS,
@@ -344,10 +345,12 @@ function listFields(header: SessionHeader): {
   readonly parentSessionId?: SessionId
   readonly origin?: SessionOrigin
   readonly cwd?: string
+  readonly standalone?: true
 } {
   return {
     ...(header.parentSession === undefined ? {} : { parentSessionId: header.parentSession }),
     ...(header.origin === undefined ? {} : { origin: header.origin }),
     ...(header.cwd === undefined ? {} : { cwd: header.cwd }),
+    ...(isStandaloneDirectory(header.cwd) ? { standalone: true as const } : {}),
   }
 }

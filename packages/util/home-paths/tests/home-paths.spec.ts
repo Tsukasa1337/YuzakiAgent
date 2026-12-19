@@ -18,6 +18,9 @@ import {
   expandHomePath,
   resolveAgentsHome,
   resolveDshHome,
+  resolveYuzakiHome,
+  YUZAKI_HOME_DIR_NAME,
+  DEFAULT_YUZAKI_HOME_DISPLAY,
 } from '@deepseek-ai/dsh-home-paths'
 
 afterEach(() => {
@@ -25,6 +28,16 @@ afterEach(() => {
 })
 
 describe('dsh path helpers', () => {
+  it('resolves YuzakiAgent configuration independently of DSH_HOME', () => {
+    expect(YUZAKI_HOME_DIR_NAME).toBe('.yuzaki-agent')
+    expect(DEFAULT_YUZAKI_HOME_DISPLAY).toBe('~/.yuzaki-agent')
+    expect(resolveYuzakiHome(undefined, {})).toBe(join(homedir(), '.yuzaki-agent'))
+    expect(resolveYuzakiHome(undefined, { DSH_HOME: '~/shared-dsh-home' })).toBe(join(homedir(), '.yuzaki-agent'))
+    expect(resolveYuzakiHome(undefined, { YUZAKI_HOME: '~/private-yuzaki', DSH_HOME: '~/shared-dsh-home' })).toBe(join(homedir(), 'private-yuzaki'))
+    expect(resolveYuzakiHome(join(homedir(), 'explicit'), { YUZAKI_HOME: '~/ignored' })).toBe(resolve(join(homedir(), 'explicit')))
+    expect(resolveYuzakiHome(undefined, { YUZAKI_HOME: '   ' })).toBe(join(homedir(), '.yuzaki-agent'))
+  })
+
   it('owns the shared default DSH home directory name', () => {
     expect(DSH_HOME_DIR_NAME).toBe('.dsh')
     expect(DEFAULT_DSH_HOME_DISPLAY).toBe('~/.dsh')

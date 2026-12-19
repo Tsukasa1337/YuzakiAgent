@@ -402,12 +402,12 @@ Source: [`packages/client/remote-connection/src/index.ts`](../../packages/client
 
 ### `ctx.webApp` — `WebApp`
 
-The Web GUI this process serves, provided by the `web-runtime` row.
+The application origin served privately to the Electron renderer.
 
 ```ts cordis-catalog
 /**
- * The URL this GUI advertises, also used for `DSH_WEB_URL` and the startup URL line.
- * @returns the configured `publicUrl`, otherwise the listener origin.
+ * Return the configured public URL, or the internal listener origin.
+ * @returns the origin advertised to the desktop renderer.
  */
 getAdvertisedUrl(): string
 ```

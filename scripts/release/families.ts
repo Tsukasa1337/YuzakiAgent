@@ -354,6 +354,7 @@ class DshFamily extends ReleaseFamily {
   readonly id = 'dsh'
   readonly patterns = [
     'packages/*/*/package.json',
+    'thirdparty/*/package.json',
     'apps/*/package.json',
   ] as const
   readonly tagPrefix = 'dsh-v'

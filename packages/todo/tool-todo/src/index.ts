@@ -12,7 +12,11 @@ import type { ZodType } from 'zod'
 import type { ContextFormed } from '@deepseek-ai/dsh-llm'
 declare module '@deepseek-ai/dsh-llm' {
   interface MessageSourceMap {
-    'todo-reminder': { kind: 'todo-reminder' } & ContextFormed
+    'todo-reminder': {
+      kind: 'todo-reminder'
+      /** One advisory reconciliation before a normal turn end, not a periodic reminder. */
+      beforeTurnEnd?: true
+    } & ContextFormed
   }
 }
 
@@ -44,6 +48,8 @@ const STATUSES = ['pending', 'in_progress', 'completed'] as const
 export interface ReminderConfig {
   /** Whether to inject stale-list update reminders on accepted steps; defaults to false. */
   enabled?: boolean
+  /** Whether to request one status reconciliation before a normal turn end; defaults to false. */
+  beforeTurnEnd?: boolean
   /** Completed model steps (`assistant/message` events) between reminders; defaults to 64. */
   intervalSteps?: number
   /** Maximum characters in one complete model-visible reminder; defaults to 16384. */
@@ -69,6 +75,7 @@ export const Config: z<Config> = z.object({
   allowParallelInProgress: z.boolean().required(),
   reminder: z.object({
     enabled: z.boolean().default(false),
+    beforeTurnEnd: z.boolean().default(false),
     intervalSteps: z.number()
       .step(1)
       .min(1)

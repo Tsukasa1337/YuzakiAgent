@@ -907,6 +907,7 @@
 }
 
 .avatar {
+  corner-shape: round;
   flex: none;
   display: inline-flex;
   align-items: center;

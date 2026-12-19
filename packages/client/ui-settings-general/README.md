@@ -9,6 +9,8 @@ English | [中文](README.zh.md)
 
 ## Summary
 
+Settings pages share title, spacing, and card tokens in both the dialog and the plugin view. The navigation rail switches to a horizontal strip on narrow browsers.
+
 Use this package to give the dsh web client a Settings panel, connection-recovery control, feature-contributed navigation, and sequential first-run onboarding. Users can open it from the sidebar, retry a failed connection immediately, and access a local configuration file when the Host makes one available on a loopback browser. Feature packages supply their own settings rows, sections, and onboarding steps; this package supplies their shared presentation and the Coding Tools switch without adding onboarding copy.
 
 ## Table of Contents
@@ -23,6 +25,8 @@ Use this package to give the dsh web client a Settings panel, connection-recover
 -----
 
 The Settings panel uses a shared 824 × 800 layout, bounded by the viewport, with a 212px navigation column that fits the built-in English section names. Longer sections scroll inside the content column; the Account entry uses the account icon. The panel portals beside `#root` rather than inside it, so a macOS window drag region a chrome row declares later in document order cannot swallow its controls.
+
+The YuzakiAgent section is an icon-led management page registered at order 460. Its Armor, Rules, Skills, and Retry tabs use icon labels with localized accessible names and tooltips; editor fields open inline and collapse after saving or cancelling. The adjacent Other section exposes the nine native feature switches, including Billion Context integration, and saves each accepted change to the isolated YuzakiAgent configuration.
 
 In browsers below 768px viewport width, the panel fills the viewport and navigation becomes a horizontal strip: the title shares the first row with the header's action and close seats, the registered section cells scroll sideways on the second, and the active section fills the rest. Cells grow into spare width and hold a minimum width, and the strip scrolls instead of truncating, so a registrant's label length or a longer section roster cannot wrap or clip a name; the selected cell carries initial focus, which brings it into the strip's view. Section content keeps a 16px inline padding at that width, and the 48px gutter separating a preference label from its control narrows with it.
 
@@ -62,8 +66,9 @@ Register into an existing group’s item slot to choose its location:
 | `display` | 20 | `settings.general.group.display.item` |
 | `interaction` | 30 | `settings.general.group.interaction.item` |
 | `notifications` | 40 | `settings.general.group.notifications.item` |
-| `data` | 50 | `settings.general.group.data.item` |
 | `updates` | 60 | `settings.general.group.updates.item` |
+
+System notifications are off by default. Enable them to be notified of newly completed tasks only in the background or also in the foreground; failure alerts are optional. Stopped tasks and history do not send notifications.
 
 The default Preferences group retains language, appearance, fonts, and additive `settings.general.item` contributions. Chat experience contains Default session permission, the three work-details preferences (Work details, When to collapse work details, and Replies after collapse), Personalized recommendations, Show coding view, and performance/usage, in that order; Interaction contains busy-session sending, link opening, and shortcuts. Data management contains Session log preferences. Notifications stays hidden until a plugin supplies rows. Item `id` and `order` apply within the chosen slot; no `groupId` option is needed.
 

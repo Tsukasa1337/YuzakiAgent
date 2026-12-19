@@ -57,7 +57,7 @@ async function bench(runtime: 'web' | 'desktop' = 'desktop', platform: ShortcutP
   locale.setLocale('en')
   ctx.provide('locale', locale)
   const navigation = {
-    startSession: vi.fn(), forkSession: vi.fn(async () => 'fork-child' as SessionId), archiveSession: vi.fn(async (_sessionId: SessionId) => {}),
+    startStandalone: vi.fn(), startSession: vi.fn(), forkSession: vi.fn(async () => 'fork-child' as SessionId), archiveSession: vi.fn(async (_sessionId: SessionId) => {}),
   }
   const controls = createWorkspaceShortcutControls()
   const reportForkFailure = vi.fn()
@@ -153,10 +153,11 @@ describe('workspace shortcut ownership', () => {
     const consume = vi.fn()
     expect(b.registry.dispatch(key('KeyN'), context, consume).status).toBe('handled')
     b.registry.dispatch(key('KeyN', { repeat: true }), context, consume)
-    expect(b.navigation.startSession).toHaveBeenCalledOnce()
+    expect(b.navigation.startStandalone).toHaveBeenCalledOnce()
     expect(b.registry.dispatch(key('KeyN'), { ...context, modal: 'settings' }, consume).status).toBe('handled')
     expect(b.registry.dispatch(key('KeyN'), { ...context, region: 'terminal' }, consume).status).toBe('handled')
-    expect(b.navigation.startSession).toHaveBeenCalledTimes(3)
+    expect(b.navigation.startStandalone).toHaveBeenCalledTimes(3)
+    expect(b.navigation.startSession).not.toHaveBeenCalled()
     b.registry.dispatch(key('KeyK'), context, consume)
     expect(b.controls.state.getSnapshot().searchRequest).toBe(1)
     b.registry.dispatch(key('KeyO'), context, consume)

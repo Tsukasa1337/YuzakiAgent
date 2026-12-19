@@ -15,6 +15,16 @@
   color: var(--dsw-alias-state-error-primary);
 }
 
+.createPath {
+  margin-bottom: 12px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 18px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .menuStatus,
 .pathSuffix {
   color: var(--dsw-alias-label-secondary);

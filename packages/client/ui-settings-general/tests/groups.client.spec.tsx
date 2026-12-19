@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { type SessionId } from '@deepseek-ai/dsh-session/types'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { PropsRenderSlots, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -35,9 +36,8 @@ afterAll(() => {
 const GROUP_OWNER = 'test-settings-group-owner'
 const ROW_OWNER = 'test-settings-group-rows'
 const CUSTOM_SLOT = 'settings.general.group.custom.item'
-const BUILTIN_IDS = ['general', 'display', 'interaction', 'notifications', 'data', 'updates']
-const ZH_LABELS = ['常规', '会话偏好', '交互与快捷键', '通知', '数据管理', '版本与更新']
-const EN_LABELS = ['Preferences', 'Chat experience', 'Interaction and shortcuts', 'Notifications', 'Data management', 'Version and updates']
+const BUILTIN_IDS = ['general', 'display', 'interaction', 'notifications']
+const ZH_LABELS = ['常规', '会话偏好', '交互与快捷键', '通知']
 
 function CustomGroup({ renderSlot }: PropsRuntime<'settings.general.group'> & PropsRenderSlots<typeof CUSTOM_SLOT>) {
   return renderSlot(CUSTOM_SLOT, {})
@@ -107,14 +107,19 @@ it('assembles ordered localized groups, legacy and targeted rows, and restores c
   mock.remote.settings.describe.mockResolvedValue(ok({
     writable: true, hasDocument: false, namespaces: [localeView('zh'), welcome],
   }))
+  mock.unary('cotTranslation/limits', ok({ maxTextChars: 4096, availableProviders: [], preferences: { provider: 'bing', targetLanguage: 'zh-CN' } }))
+  mock.remote.session.list.mockResolvedValue(ok({ items: [{
+    sessionId: 'existing-session' as SessionId, updatedAt: 1, running: false, blank: false, agentAvailable: true,
+  }] }))
   const client = await start()
   await client.ctx.configForms.describe().ensure()
+  expect(client.ctx.slots.entries('settings.section').some(entry => entry.options.id === 'bili')).toBe(true)
   const groups = groupsOf(client)
   const product = groups.getSnapshot().filter(row => row.id !== 'custom')
   expect(product.map(row => row.id)).toEqual(BUILTIN_IDS)
   expect(product.map(row => row.label)).toEqual(ZH_LABELS)
   expect(client.ctx.slots.entries('settings.general.group').map(row => row.options.order))
-    .toEqual([10, 15, 20, 30, 40, 50, 60])
+    .toEqual([10, 15, 20, 30, 40])
   // A registrant that omits both order and label still projects a first-position row.
   let removeBare = () => {}
   act(() => {
@@ -127,27 +132,26 @@ it('assembles ordered localized groups, legacy and targeted rows, and restores c
     .map(row => Object.keys(row.children ?? {}))).toEqual([
     ['settings.general.item'],
     ['settings.general.group.display.item'], ['settings.general.group.interaction.item'],
-    ['settings.general.group.notifications.item'], ['settings.general.group.data.item'],
-    ['settings.general.group.updates.item'],
+    ['settings.general.group.notifications.item'],
   ])
   expect(client.ctx.slots.entries('settings.general.group.interaction.item')
     .map(row => ({ id: row.options.id, order: row.options.order }))).toEqual([
     { id: 'composer-enter', order: 0 }, { id: 'link-opening', order: 10 }, { id: 'shortcuts', order: 20 },
   ])
   expect(groups.getSnapshot().map(row => row.id))
-    .toEqual(['general', 'custom', 'display', 'interaction', 'notifications', 'data', 'updates'])
+    .toEqual(['general', 'custom', 'display', 'interaction', 'notifications'])
   expect(groups.getSnapshot()).toBe(groups.getSnapshot())
   expect(client.ctx.slots.spec(CUSTOM_SLOT)).toEqual({ kind: 'list', scope: 'root' })
   expect(client.ctx.slots.entries(CUSTOM_SLOT).map(row => row.options.id)).toEqual(['custom-child', 'null-child'])
 
-  fireEvent.click(screen.getByRole('button', { name: '账号菜单' }))
-  fireEvent.click(screen.getByRole('menuitem', { name: '设置' }))
+  fireEvent.click(screen.getByRole('button', { name: '设置' }))
+  expect(screen.getByRole('switch', { name: '任务完成时发送系统通知' })).toBeTruthy()
   const custom = screen.getByRole('region', { name: '扩展偏好' })
   expect(within(custom).getByText('Custom child preference')).toBeTruthy()
   expect(within(screen.getByRole('region', { name: '常规' })).getByText('Legacy general preference')).toBeTruthy()
   expect(within(screen.getByRole('region', { name: '会话偏好' })).getByText('Targeted display preference')).toBeTruthy()
   expect(screen.getAllByRole('heading', { level: 3 }).map(row => row.textContent))
-    .toEqual(['常规', '扩展偏好', '会话偏好', '交互与快捷键', '通知', '数据管理', '版本与更新'])
+    .toEqual(['常规', '扩展偏好', '会话偏好', '交互与快捷键', '通知'])
 
   let removeShadow = () => {}
   act(() => {
@@ -160,7 +164,7 @@ it('assembles ordered localized groups, legacy and targeted rows, and restores c
     expect(client.ctx.slots.entries('settings.general.group').filter(row => row.options.id === 'custom')).toHaveLength(2)
     expect(groups.getSnapshot().filter(row => row.id === 'custom')).toEqual([{ id: 'custom', label: '扩展偏好' }])
     expect(groups.getSnapshot().map(row => row.id))
-      .toEqual(['general', 'custom', 'display', 'interaction', 'notifications', 'data', 'updates'])
+      .toEqual(['general', 'custom', 'display', 'interaction', 'notifications'])
     expect(screen.getAllByRole('region', { name: '扩展偏好' })).toHaveLength(1)
     expect(screen.queryByRole('region', { name: 'Shadowed preferences' })).toBeNull()
     expect(screen.getAllByText('Custom child preference')).toHaveLength(1)
@@ -173,20 +177,17 @@ it('assembles ordered localized groups, legacy and targeted rows, and restores c
   try {
     const before = groups.getSnapshot()
     const ledgerVersion = client.ctx.slots.getVersion('settings.general.group')
-    mock.remote.settings.mutate.mockResolvedValueOnce(ok(localeView('en', 1)))
-    act(() => { client.ctx.locale.setLocale('en') })
-    await client.flush()
-    expect(groups.getSnapshot()).not.toBe(before)
-    expect(groups.getSnapshot().filter(row => row.id !== 'custom').map(row => row.label)).toEqual(EN_LABELS)
-    expect(changed).toHaveBeenCalled()
+    expect(() => client.ctx.locale.setLocale('en')).toThrow()
+    expect(groups.getSnapshot()).toBe(before)
+    expect(changed).not.toHaveBeenCalled()
     expect(client.ctx.slots.getVersion('settings.general.group')).toBe(ledgerVersion)
-    expect(screen.getByRole('region', { name: 'Extension preferences' }).textContent).toContain('Custom child preference')
+    expect(screen.getByRole('region', { name: '扩展偏好' }).textContent).toContain('Custom child preference')
 
     await client.reload(GROUP_OWNER)
     await client.flush()
     expect(client.ctx.slots.entries(CUSTOM_SLOT).map(row => row.options.id)).toEqual(['custom-child', 'null-child'])
     expect(screen.getAllByText('Custom child preference')).toHaveLength(1)
-    expect(groups.getSnapshot().map(row => row.id)).toEqual(['general', 'custom', 'display', 'interaction', 'notifications', 'data', 'updates'])
+    expect(groups.getSnapshot().map(row => row.id)).toEqual(['general', 'custom', 'display', 'interaction', 'notifications'])
 
     await client.unload(GROUP_OWNER)
     await client.flush()
@@ -194,7 +195,7 @@ it('assembles ordered localized groups, legacy and targeted rows, and restores c
     expect(client.ctx.slots.entries(CUSTOM_SLOT)).toEqual([])
     expect(groups.getSnapshot().map(row => row.id)).toEqual(BUILTIN_IDS)
     expect(screen.queryByText('Custom child preference')).toBeNull()
-    expect(screen.queryByRole('region', { name: 'Extension preferences' })).toBeNull()
+    expect(screen.queryByRole('region', { name: '扩展偏好' })).toBeNull()
     expect(screen.getByText('Legacy general preference')).toBeTruthy()
     expect(screen.getByText('Targeted display preference')).toBeTruthy()
 

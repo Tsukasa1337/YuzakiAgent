@@ -492,6 +492,7 @@ export class SessionManager {
     opts: {
       workspaceId?: WorkspaceId
       cwd?: string
+      standalone?: boolean
       sessionId?: SessionId
       agentPreset?: string
     } = {},
@@ -502,12 +503,13 @@ export class SessionManager {
     }
     const payload = opts.workspaceId !== undefined
       ? { workspaceId: opts.workspaceId, ...shared }
-      : { ...(opts.cwd === undefined ? {} : { cwd: opts.cwd }), ...shared }
+      : { ...(opts.cwd === undefined ? {} : { cwd: opts.cwd }), ...(opts.standalone === true ? { standalone: true } : {}), ...shared }
     const result = await this.remote.session.create(payload)
     if (result.ok) {
       this.recordMutation({ kind: 'placeholder', summary: { agentAvailable: true,
         sessionId: result.value.sessionId, updatedAt: Date.now(), running: false, blank: true,
         ...(opts.cwd !== undefined ? { cwd: opts.cwd } : {}),
+        ...(opts.standalone === true ? { standalone: true } : {}),
       } })
     } else {
       const publishedSessionId = workspaceAttachSessionId(result.error)
@@ -552,6 +554,7 @@ export class SessionManager {
       this.recordMutation({ kind: 'placeholder', summary: { agentAvailable: true,
         sessionId: childId, updatedAt: Date.now(), running: false, blank: true,
         ...(source?.cwd !== undefined ? { cwd: source.cwd } : {}),
+        ...(source?.standalone === true ? { standalone: true } : {}),
       } })
     }
     return result
@@ -777,6 +780,7 @@ export class SessionManager {
         prev !== undefined && prev.updatedAt === entry.updatedAt && prev.running === entry.running
         && prev.blank === entry.blank
         && prev.parentSessionId === entry.parentSessionId && prev.cwd === entry.cwd
+        && prev.standalone === entry.standalone
         && prev.origin === entry.origin && prev.title === entry.title && prev.depth === entry.depth
         && prev.formatStatus === entry.formatStatus
         && prev.projectionValues === entry.projectionValues
@@ -825,9 +829,11 @@ function applyMutation(summaries: readonly SessionSummary[], mutation: SessionLi
           ? { parentSessionId: mutation.summary.parentSessionId } : {}),
         ...(existing.origin === undefined && mutation.summary.origin !== undefined
           ? { origin: mutation.summary.origin } : {}),
+        ...(existing.standalone !== true && mutation.summary.standalone === true ? { standalone: true as const } : {}),
       }
       if (filled.cwd === existing.cwd && filled.parentSessionId === existing.parentSessionId
         && filled.origin === existing.origin && filled.blank === existing.blank
+        && filled.standalone === existing.standalone
         && filled.agentAvailable === existing.agentAvailable && filled.running === existing.running
         && filled.formatStatus === existing.formatStatus
       ) return [...summaries]

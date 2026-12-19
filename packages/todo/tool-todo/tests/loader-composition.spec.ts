@@ -7,7 +7,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { afterEach, describe, expect, it, onTestFinished } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
 import Include from '@deepseek-ai/cordis-plugin-include'
@@ -196,6 +196,36 @@ describe('tool-todo real Loader composition through cordis.yml', () => {
     if (decision.kind !== 'enter') throw new Error('expected an entered step')
     expect(decision.messages).toHaveLength(1)
     expect(decision.messages[0]?.source.kind).toBe('todo-reminder')
+  }, 30_000)
+
+  it('activates end-of-turn reconciliation from Loader configuration', async () => {
+    const ctx = await boot([
+      '    allowParallelInProgress: true',
+      '    reminder:',
+      '      enabled: true',
+      '      beforeTurnEnd: true',
+    ])
+    const owner = await agent(ctx)
+    const steer = vi.fn<Agent['steer']>()
+    owner.steer = steer
+    owner.session.append('turn/start', { turn: 1 })
+    owner.session.append('todo/write', { todos: [{ content: 'Finish work', status: 'in_progress' }] })
+    owner.session.append('assistant/message', {
+      turn: 1, step: 1,
+      message: createAssistantMessage({ content: [{ type: 'text', text: 'Done.' }], source: { provider: 'mock', model: 'mock' } }),
+      stream: [{ type: 'chunk', time: 0, chunk: { type: 'finish', reason: { kind: 'stop' } } }],
+    }, { surfaceOp: 'append' })
+    await agentEvents(ctx, owner).serial('agent/turn-stopping', { turn: 1, signal: new AbortController().signal })
+    expect(steer).toHaveBeenCalledTimes(1)
+    expect(steer.mock.calls[0]?.[0].source).toMatchObject({ kind: 'todo-reminder', beforeTurnEnd: true })
+  }, 30_000)
+
+  it('rejects a non-boolean turn-end policy when loading tool-todo', async () => {
+    await expect(boot([
+      '    allowParallelInProgress: true',
+      '    reminder:',
+      '      beforeTurnEnd: sometimes',
+    ])).rejects.toThrow('$.reminder.beforeTurnEnd')
   }, 30_000)
 
   it('rejects a zero reminder interval when loading tool-todo', async () => {

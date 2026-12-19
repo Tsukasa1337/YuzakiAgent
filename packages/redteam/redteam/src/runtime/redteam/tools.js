@@ -58,7 +58,7 @@ function considerBin(list, bin) {
 function loadDefineTool() {
   const candidates = []
   try { considerBin(candidates, process.argv[1]) } catch { /* ignore */ }
-  const homes = [process.env.DSH_HOME, join(homedir(), '.dsh')].filter(Boolean)
+  const homes = [process.env.YUZAKI_HOME, process.env.DSH_HOME, join(homedir(), '.yuzaki-agent')].filter(Boolean)
   for (const home of homes) {
     addCandidate(candidates, join(home, 'package.json'))
     for (const profile of ['web', 'desktop', 'default']) {

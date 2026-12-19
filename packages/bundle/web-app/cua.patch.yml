@@ -14,13 +14,13 @@
           inject: [cuaEnabled]
           disabled: !!js process.platform !== 'darwin'
           config:
-            agentPreset: ptc
+            agentPreset: standard
         - id: cua-windows
           name: '@deepseek-ai/dsh-cua-windows'
           inject: [cuaEnabled]
           disabled: !!js process.platform !== 'win32'
           config:
-            agentPreset: ptc
+            agentPreset: standard
         - id: frame-forwarding
           name: '@deepseek-ai/dsh-frame-forwarding'
           inject: [cuaEnabled]

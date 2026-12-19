@@ -7,7 +7,7 @@ import {
   type SessionListState, type SessionSearchResultItem, type SessionSummary,
 } from '@deepseek-ai/dsh-api-session-controller/client'
 import { selectSessionDirectory } from '@deepseek-ai/dsh-api-session-controller/client/directories'
-import type { WorkspaceId, WorkspaceView } from '@deepseek-ai/dsh-api-workspace-controller/client'
+import type { WorkspaceIcon, WorkspaceId, WorkspaceView } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type {
   SessionStatusSnapshot,
 } from '@deepseek-ai/dsh-client-ui-session-status/client'
@@ -78,6 +78,8 @@ export interface SessionNode {
   updatedAt: number
   /** Workspace root the Session works in; absent when the Host reports none or an empty path. */
   cwd?: string
+  /** Explicitly workspace-independent conversation; its private execution directory is not a Workspace. */
+  standalone?: true
 }
 
 /** Session order selected by the Workspace browser. */
@@ -93,6 +95,8 @@ export interface GroupNode {
   /** Workspace creation time (epoch ms); absent only for the ungrouped bucket. */
   createdAt: number | undefined
   label: string
+  /** Durable project glyph; absent for the workspace-independent section. */
+  icon?: WorkspaceIcon
   /** Total visible sessions in the group. */
   sessionCount: number
   expanded: boolean
@@ -107,6 +111,8 @@ export interface SearchResultNode {
   id: SessionId
   title: string
   workspace: string
+  /** Explicitly workspace-independent conversation. */
+  standalone?: true
   /** A Session-scoped UI consumer is awaiting this user. */
   pendingInteraction?: SessionPendingInteractionStatus
   running: boolean
@@ -140,6 +146,7 @@ interface Group {
   cwd: string | undefined
   createdAt: number | undefined
   label: string
+  icon?: WorkspaceIcon
   sessions: SessionSummary[]
 }
 
@@ -315,8 +322,9 @@ function buildGroup(
   createdAt: number | undefined,
   label: string,
   members: readonly SessionSummary[],
+  icon?: WorkspaceIcon,
 ): Group {
-  return { key, workspaceId, cwd, createdAt, label, sessions: [...members] }
+  return { key, workspaceId, cwd, createdAt, label, ...(icon === undefined ? {} : { icon }), sessions: [...members] }
 }
 
 /** Apply a stored Ungrouped order and append newly loose Sessions by recency. */
@@ -366,7 +374,7 @@ function groupByWorkspace(
     if (archivedFilter === 'only' && members.length === 0) continue
     groups.push(buildGroup(
       workspace.workspaceId, workspace.workspaceId, workspace.path,
-      Date.parse(workspace.createdAt), workspace.title, members,
+      Date.parse(workspace.createdAt), workspace.title, members, workspace.icon ?? 'folder',
     ))
   }
   const stray = list.ids
@@ -428,6 +436,7 @@ function sessionNode(
     archived: archived.has(s.id),
     updatedAt: s.updatedAt,
     ...(root === undefined || root === '' ? {} : { cwd: root }),
+    ...(s.standalone === true ? { standalone: true as const } : {}),
     ...(pendingInteraction === undefined ? {} : { pendingInteraction }),
   }
 }
@@ -471,6 +480,7 @@ export function deriveGroups(
       cwd: g.cwd,
       createdAt: g.createdAt,
       label: g.label,
+      ...(g.icon === undefined ? {} : { icon: g.icon }),
       sessionCount: g.sessions.length,
       expanded,
       containsCurrent: g.key === currentGroup,
@@ -548,7 +558,7 @@ function workspaceLabels(workspaces: readonly WorkspaceView[]): (summary: Sessio
       if (!workspaceBySession.has(sessionId)) workspaceBySession.set(sessionId, workspace.title)
     }
   }
-  return summary => workspaceBySession.get(summary.id) ?? workspaceLabel(summary.cwd)
+  return summary => workspaceBySession.get(summary.id) ?? (summary.standalone === true ? '' : workspaceLabel(summary.cwd))
 }
 
 /**
@@ -641,6 +651,7 @@ export function deriveSearchResults(
         id: summary.id,
         title: sessionTitle(summary),
         workspace: labelOf(summary),
+        ...(summary.standalone === true ? { standalone: true as const } : {}),
         running: status?.running ?? summary.running,
         runningSubagentCount: runningChildCount(list, summary.id, statuses),
         ...(pendingInteraction === undefined

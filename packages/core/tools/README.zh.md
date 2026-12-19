@@ -80,6 +80,8 @@ ctx.tools.register(defineTool({
 
 [原生](../tool-registry-native/README.zh.md)根注册表默认直接提供每个可见工具，可按名称限制调用。[PTC](../tool-registry-ptc/README.zh.md) 根注册表提供 `run_code`，并把这些工具声明为生成的 SDK。Agent 步骤的并发上限使用 [agent-loop 配置](../agent-loop/README.zh.md)。PTC 根注册表的提示词段遵循普通[段生命周期规则](../system-prompt/README.zh.md)：卸载该根注册表后，下一次组装会使这些段退役。
 
+`ctx.tools.has(name, agent)` 检查选中的根注册表是否直接或通过程序绑定公开某个工具，并遵循作用域限制和根注册表过滤规则。与 `get()` 不同，它也能识别 PTC 绑定；执行仍须经过选中的根注册表及其策略。自定义程序注册表实现可选的 `ToolRegistry.has`；没有该方法的注册表通过 `get()` 检查。
+
 <a id="per-agent-tools"></a>
 ### 按 Agent 提供工具
 

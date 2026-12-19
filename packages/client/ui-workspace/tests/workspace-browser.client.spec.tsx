@@ -68,9 +68,10 @@ const sessionState = (
     byId: { ...state.byId, [main]: { ...row, retainedBy: { ...row.retainedBy, mainView: 1 } } },
   }
 }
-const workspace = (id: string, sessionIds: string[], title = id): WorkspaceView => ({
+const workspace = (id: string, sessionIds: string[], title = id, icon?: WorkspaceView['icon']): WorkspaceView => ({
   workspaceId: wid(id), path: `/projects/${id}`, title,
   sessionIds: sessionIds.map(sid), createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+  ...(icon === undefined ? {} : { icon }),
 })
 const workspaceState = (
   items: readonly WorkspaceView[],
@@ -1391,15 +1392,20 @@ describe('WorkspaceBrowser', () => {
     expect(startSession).toHaveBeenCalledWith(wid('alpha'))
   })
 
-  it('auto-expands the Ungrouped bucket for a loose current session; its header has neither menu nor ＋', () => {
+  it('auto-expands the free-conversation bucket for a loose current session without Workspace actions', () => {
     mount({
       useSessions: hook(sessionState([summary('loose', 1)], { main: sid('loose') })),
       useWorkspaces: hook(workspaceState([workspace('alpha', [])])),
     })
     // The loose session's group is UNGROUPED_KEY: expanded by the effect.
     expect(screen.getByText('loose')).toBeTruthy()
-    expect(screen.queryByRole('button', { name: '工作区“未分组”的操作' })).toBeNull()
-    expect(screen.queryByRole('button', { name: '在“未分组”中新建会话' })).toBeNull()
+    const category = screen.getByRole('button', { name: '不在工作区内' })
+    expect(category.getAttribute('aria-expanded')).toBe('true')
+    expect(screen.queryByRole('treeitem', { name: /不在工作区内/ })).toBeNull()
+    // Only the free-conversation bucket is inspected: the separate Workspace keeps its own actions.
+    const bucket = category.closest<HTMLElement>('[class*="groupSection"]')!
+    expect(within(bucket).queryByRole('button', { name: /工作区“.*”的操作/ })).toBeNull()
+    expect(within(bucket).queryByRole('button', { name: /^在“.*”中新建会话$/ })).toBeNull()
   })
 
   it('keeps an already-expanded group when the selection moves within it', () => {
@@ -2371,7 +2377,7 @@ describe('WorkspaceBrowser', () => {
       useSessions: hook(sessions),
       useWorkspaces: hook(workspaceState([])),
     })
-    fireEvent.click(screen.getByText('未分组'))
+    fireEvent.click(screen.getByText('不在工作区内'))
 
     const dragAfter = (sourceTitle: string, targetTitle: string): void => {
       const source = screen.getByText(sourceTitle).closest('[role="treeitem"]') as HTMLElement
@@ -2392,7 +2398,7 @@ describe('WorkspaceBrowser', () => {
     fireEvent.click(screen.getByRole('button', { name: '视图选项' }))
     fireEvent.click(screen.getByRole('menuitem', { name: '最近更新' }))
     await waitFor(() => {
-      expect(screen.getAllByRole('treeitem').slice(1).map(row => row.textContent)).toEqual([
+      expect(screen.getAllByRole('treeitem').map(row => row.textContent)).toEqual([
         expect.stringContaining('one'), expect.stringContaining('two'), expect.stringContaining('three'),
       ])
       expect(b.store.getSnapshot().sessionOrderByAccount).toEqual({})
@@ -2406,7 +2412,7 @@ describe('WorkspaceBrowser', () => {
       useWorkspaces: hook(workspaceState([])),
     })
     expect(restored.store.getSnapshot().sessionOrderByAccount[UNGROUPED_KEY]).toEqual(['two', 'three', 'one'])
-    expect(screen.getAllByRole('treeitem').slice(1).map(row => row.textContent)).toEqual([
+    expect(screen.getAllByRole('treeitem').map(row => row.textContent)).toEqual([
       expect.stringContaining('two'),
       expect.stringContaining('three'),
       expect.stringContaining('one'),
@@ -2560,6 +2566,24 @@ describe('WorkspaceBrowser', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
+  it('renders the stored project glyph and changes only the icon without renaming', async () => {
+    const renameWorkspace = vi.fn(async () => {})
+    const browser = mount({
+      useWorkspaces: hook(workspaceState([workspace('alpha', [], 'Alpha', 'code')])),
+      renameWorkspace,
+    })
+    const project = screen.getByText('Alpha').closest<HTMLElement>('[role="treeitem"]')
+    expect(project?.querySelector('[data-workspace-icon]')?.getAttribute('data-workspace-icon')).toBe('code')
+    browser.openDialog(wid('alpha'), 'Alpha', 'rename')
+    expect(screen.getByRole('button', { name: '代码' }).getAttribute('aria-pressed')).toBe('true')
+    const confirm = screen.getByRole<HTMLButtonElement>('button', { name: '重命名' })
+    expect(confirm.disabled).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: '灵感' }))
+    expect(confirm.disabled).toBe(false)
+    fireEvent.click(confirm)
+    expect(renameWorkspace).toHaveBeenCalledWith(wid('alpha'), 'Alpha', 'sparkle')
+  })
+
   it('rename via Enter, failure surfaces the error, Cancel closes', async () => {
     const renameWorkspace = vi.fn(async () => { throw new Error('rename conflict') })
     const browser = mount({
@@ -2610,7 +2634,7 @@ describe('WorkspaceBrowser', () => {
     const dialog = screen.getByRole('dialog', { name: '删除工作区' })
     expect(dialog.textContent).toContain('将把“Alpha”从工作区列表中移除')
     expect(dialog.textContent).toContain('文件夹与会话记录会保留')
-    expect(dialog.textContent).toContain('其会话将显示在“未分组”下')
+    expect(dialog.textContent).toContain('其会话将显示在“不在工作区内”')
 
     const confirm = screen.getByRole<HTMLButtonElement>('button', { name: '删除工作区' })
     fireEvent.click(confirm)
@@ -2691,7 +2715,7 @@ describe('Workspace tree grouping', () => {
   const child = { ...workspace('child', ['child-session'], 'Child'), path: '/projects/team/child' }
   const section = (title: string) => screen.getByText(title).closest<HTMLElement>('[class*="groupSection"]')!
 
-  it('adopts a parent directory and preserves its existing draft without confirmation', async () => {
+  it('creates a parent directory with the default icon and preserves its existing draft', async () => {
     const b = mount({
       useWorkspaces: hook(workspaceState([child])),
       createWorkspace: vi.fn(async () => root),
@@ -2700,6 +2724,9 @@ describe('Workspace tree grouping', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: '添加工作区' }))
     fireEvent.click(screen.getByRole('button', { name: 'Pick directory' }))
+    expect(screen.getByRole('dialog', { name: '选择项目图标' })).toBeTruthy()
+    expect(b.props.startSession).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: '创建项目' }))
     await waitFor(() => { expect(b.props.startSession).toHaveBeenCalledWith(wid('root'), { clearPreviousDraft: false }) })
     expect(b.props.createWorkspace).toHaveBeenCalledWith({ path: '/projects' })
     expect(screen.queryByRole('dialog')).toBeNull()
@@ -3052,6 +3079,9 @@ describe('Sidebar header actions', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
     // The flow is still open, and its own pick is adopted.
     fireEvent.click(within(screen.getByTestId('directory-flow')).getByRole('button', { name: 'Pick directory' }))
+    expect(screen.getByRole('dialog', { name: '选择项目图标' })).toBeTruthy()
+    expect(b.props.startSession).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: '创建项目' }))
     await waitFor(() => { expect(b.props.startSession).toHaveBeenCalledWith(wid('created'), { clearPreviousDraft: false }) })
     expect(b.props.createWorkspace).toHaveBeenCalledWith({ path: '/projects/picked' })
   })
@@ -3079,6 +3109,7 @@ describe('Sidebar header actions', () => {
     expect(within(screen.getByRole('dialog')).getByRole('alert').textContent).toBe('the chooser is missing')
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '重新选择' }))
     fireEvent.click(screen.getByRole('button', { name: 'Pick directory' }))
+    fireEvent.click(screen.getByRole('button', { name: '创建项目' }))
     await waitFor(() => { expect(within(screen.getByRole('dialog')).getByRole('alert').textContent).toBe('the directory is gone') })
     expect(within(screen.getByRole('dialog')).getByRole('button', { name: '重新选择' })).toBeTruthy()
   })

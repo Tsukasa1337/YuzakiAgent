@@ -29,7 +29,7 @@ import { fixesForIssue } from './skill-fixes.js'
 
 /** 解析 $DSH_HOME / ${DSH_HOME} / ~（技能正文里几种写法都有）。 */
 export function expandSkillPath(p, env = process.env) {
-  const dshHome = env.DSH_HOME || resolve(homedir(), '.dsh')
+  const dshHome = env.YUZAKI_HOME || env.DSH_HOME || resolve(homedir(), '.yuzaki-agent')
   let out = String(p).trim()
   out = out.replace(/\$\{DSH_HOME\}/g, dshHome).replace(/\$DSH_HOME/g, dshHome)
   if (out.startsWith('~/')) out = resolve(homedir(), out.slice(2))
@@ -160,7 +160,7 @@ export function skillLibraryOf(summary) {
 
 /** 官方用户技能。不拿红队工具路径去判它们可不可用。 */
 export function officialSkillSummaries() {
-  const home = process.env.DSH_HOME || join(homedir(), '.dsh')
+  const home = process.env.YUZAKI_HOME || process.env.DSH_HOME || join(homedir(), '.yuzaki-agent')
   const dir = join(home, 'skills')
   let entries
   try { entries = readdirSync(dir, { withFileTypes: true }) } catch { return [] }

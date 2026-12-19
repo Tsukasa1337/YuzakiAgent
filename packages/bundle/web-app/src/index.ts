@@ -12,7 +12,10 @@ import { parsePublicUrl } from './public-url.ts'
 
 /** The application origin served privately to the Electron renderer. */
 export interface WebApp {
-  /** Return the configured public URL, or the internal listener origin. */
+  /**
+   * Return the configured public URL, or the internal listener origin.
+   * @returns the origin advertised to the desktop renderer.
+   */
   getAdvertisedUrl(): string
 }
 

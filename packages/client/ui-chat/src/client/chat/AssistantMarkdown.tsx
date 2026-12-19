@@ -95,20 +95,30 @@ export const AssistantMarkdown = memo(function AssistantMarkdown({
           />,
         )
         break
-      case 'reasoning':
-        if (block.text.trim() === '') break
+      case 'reasoning': {
+        const start = i
+        const parts = [block.text]
+        while (i < last) {
+          const next = blocks[i + 1]
+          if (next?.kind !== 'reasoning') break
+          parts.push(next.text)
+          i++
+        }
+        const text = parts.filter(part => part.trim() !== '').join('\n\n')
+        if (!text) break
         rendered.push(
           <ProcessReasoning
-            key={i}
+            key={start}
             hidden={reasoningHidden}
             reveal={revealProcess}
             useGroupAction={useGroupAction}
           >
-            <ReasoningRow text={block.text} running={streaming && i === last} usePresentation={usePresentation}
+            <ReasoningRow text={text} running={streaming && i === last && parts.at(-1)?.trim() !== ''} usePresentation={usePresentation}
               useDisclosure={useDisclosure} renderSlot={renderSlot} textInteractionSource={textInteractionSource} t={t} />
           </ProcessReasoning>,
         )
         break
+      }
       case 'image': {
         // Consecutive image blocks share one gallery so several images tile
         // into rows instead of each opening a one-image group of its own.

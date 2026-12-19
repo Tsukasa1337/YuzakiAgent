@@ -82,6 +82,12 @@ export interface UiWorkspace {
    * @returns a Session already addressable through the Session Controller.
    */
   connectWorkspace(workspaceId: WorkspaceId, options?: Pick<StartSessionOptions, 'agentPreset'>): Promise<SessionId>
+  /** Resolve a blank conversation outside every Workspace, without creating or selecting one. */
+  connectStandalone(options?: Pick<StartSessionOptions, 'agentPreset'>): Promise<SessionId>
+  /** Show a Workspace-independent blank conversation. */
+  startStandalone(options?: StartSessionOptions): void
+  /** Open or create a Workspace-independent conversation, optionally adopting the previous draft. */
+  openStandalone(beforeOpen?: (sessionId: SessionId) => void, options?: Pick<StartSessionOptions, 'agentPreset'>): Promise<void>
   /**
    * Open the Workspace blank `connectWorkspace` resolves, so New Session returns to that blank's
    * unsent draft. A creation the Host refuses is shown through the Workspace notice and leaves the
@@ -178,6 +184,10 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     readonly agentPreset: string | undefined
     readonly attempt: Promise<SessionId>
   }>()
+  private standaloneConnecting: {
+    readonly agentPreset: string | undefined
+    readonly attempt: Promise<SessionId>
+  } | undefined
   private readonly lifetime = new AbortController()
   private readonly selection = createSnapshotStore<MainSelection>(
     {}, { persist: { name: 'dsh.sessions.current' } },
@@ -223,6 +233,33 @@ class UiWorkspaceService extends Service implements UiWorkspace {
 
   connectWorkspace(workspaceId: WorkspaceId, options: Pick<StartSessionOptions, 'agentPreset'> = {}): Promise<SessionId> {
     return this.connectBlank(workspaceId, options)
+  }
+
+  connectStandalone(options: Pick<StartSessionOptions, 'agentPreset'> = {}): Promise<SessionId> {
+    const inflight = this.standaloneConnecting
+    if (inflight !== undefined && inflight.agentPreset === options.agentPreset) return inflight.attempt
+    const attempt = this.createStandalone(options).finally(() => {
+      if (this.standaloneConnecting?.attempt === attempt) this.standaloneConnecting = undefined
+    })
+    this.standaloneConnecting = { agentPreset: options.agentPreset, attempt }
+    return attempt
+  }
+
+  private createStandalone(options: Pick<StartSessionOptions, 'agentPreset'>): Promise<SessionId> {
+    const workspace = this.workspaces.list.getSnapshot()
+    const sessions = this.sessions.list.getSnapshot()
+    const blank = sessions.ids.find((id) => {
+      const summary = sessions.byId[id]
+      const listed = summary?.projectionValues?.agentPreset
+      return summary?.standalone === true && summary.blank && !workspace.archivedSessionIds.includes(id)
+        && !workspace.items.some(item => item.sessionIds.includes(id))
+        && (options.agentPreset === undefined || typeof listed !== 'string' || listed === options.agentPreset)
+    })
+    return this.createNamed({
+      standalone: true,
+      ...(blank === undefined ? {} : { sessionId: blank }),
+      ...(options.agentPreset === undefined ? {} : { agentPreset: options.agentPreset }),
+    })
   }
 
   /**
@@ -271,7 +308,8 @@ class UiWorkspaceService extends Service implements UiWorkspace {
    * its projections are reloaded so the row reflects its log.
    */
   private async createNamed(request: {
-    readonly workspaceId: WorkspaceId
+    readonly workspaceId?: WorkspaceId
+    readonly standalone?: true
     readonly sessionId?: SessionId
     readonly agentPreset?: string
   }): Promise<SessionId> {
@@ -292,10 +330,13 @@ class UiWorkspaceService extends Service implements UiWorkspace {
    * Session's projections are reloaded before the preset is read; a Session
    * that still awaits a format migration reloads only those cached hints.
    */
-  private async restoreBlank(workspaceId: WorkspaceId, sessionId: SessionId): Promise<SessionId> {
+  private async restoreBlank(
+    location: { readonly workspaceId: WorkspaceId } | { readonly standalone: true },
+    sessionId: SessionId,
+  ): Promise<SessionId> {
     await this.sessions.refreshProjections(sessionId)
     const recorded = this.sessions.list.getSnapshot().byId[sessionId]?.projectionValues?.agentPreset
-    const request = { workspaceId, sessionId }
+    const request = { ...location, sessionId }
     if (typeof recorded !== 'string') return this.createNamed(request)
     try {
       return await this.createNamed({ ...request, agentPreset: recorded })
@@ -316,6 +357,29 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     options: Pick<StartSessionOptions, 'agentPreset'> = {},
   ): Promise<void> {
     return this.openWorkspaceSession(workspaceId, beforeOpen, options)
+  }
+
+  openStandalone(
+    beforeOpen?: (sessionId: SessionId) => void,
+    options: Pick<StartSessionOptions, 'agentPreset'> = {},
+  ): Promise<void> {
+    return this.showStandalone(beforeOpen, options)
+  }
+
+  private async showStandalone(
+    beforeOpen: ((sessionId: SessionId) => void) | undefined,
+    reuse: Pick<StartSessionOptions, 'agentPreset'>,
+  ): Promise<void> {
+    const navigation = AbortSignal.any([this.ctx.layout.beginNavigation(), this.lifetime.signal])
+    let sessionId: SessionId
+    try {
+      sessionId = await this.connectStandalone(reuse)
+    } catch (error: unknown) {
+      if (!navigation.aborted) this.notify({ kind: 'createFailed', message: creationFailureMessage(error) })
+      throw error
+    }
+    if (navigation.aborted) return
+    this.replaceMain(sessionId, navigation, 'reveal', beforeOpen)
   }
 
   private async openWorkspaceSession(
@@ -401,6 +465,19 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     void opening.catch(
       (reason: unknown) => { console.warn('new session failed:', reason) },
     )
+  }
+
+  startStandalone(options?: StartSessionOptions): void {
+    const { agentPreset, ...draft } = options ?? {}
+    const draftOptions = options === undefined ? undefined : draft
+    const initializeDraft = draftOptions !== undefined && (draftOptions.prompt !== undefined
+      || (draftOptions.whenDraftExists ?? (draftOptions.clearPreviousDraft === true ? 'replace' : 'keep')) === 'replace')
+    const opening = this.openStandalone(initializeDraft ? (id) => {
+      const binding = this.sessions.binding(id)
+      if (binding === undefined) this.draftPreparationFailed()
+      this.prepareDraft(binding, draftOptions)
+    } : undefined, agentPreset === undefined ? {} : { agentPreset })
+    void opening.catch((reason: unknown) => { console.warn('new standalone session failed:', reason) })
   }
 
   private prepareDraft(binding: SessionBinding, options: DraftInitializationOptions): void {
@@ -514,35 +591,48 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     const summary = saved.sessionId === undefined ? undefined : sessions.byId[saved.sessionId]
     const workspace = summary === undefined ? undefined
       : workspaces.items.find(item => item.sessionIds.includes(summary.id))
+    const navigation = AbortSignal.any([this.ctx.layout.beginNavigation(), this.lifetime.signal])
+    this.restorationNavigation = navigation
+    let sessionId: SessionId | undefined
+    if (summary?.standalone === true) {
+      if (summary.blank && workspace === undefined && !workspaces.archivedSessionIds.includes(summary.id)) {
+        sessionId = await this.restoreBlank({ standalone: true }, summary.id)
+        if (!navigation.aborted) this.replaceMain(sessionId, navigation, 'preserve')
+      } else if (!navigation.aborted) {
+        this.replaceMain(summary.id, navigation, 'preserve')
+      }
+      return
+    }
     if (summary !== undefined && (!summary.blank || workspace === undefined)) {
       this.replaceMain(summary.id, this.lifetime.signal, 'preserve')
       return
     }
-    const navigation = AbortSignal.any([this.ctx.layout.beginNavigation(), this.lifetime.signal])
-    this.restorationNavigation = navigation
-    let sessionId: SessionId | undefined
     if (summary !== undefined && workspace !== undefined && summary.cwd === workspace.path
       && !workspaces.archivedSessionIds.includes(summary.id)) {
-      sessionId = await this.restoreBlank(workspace.workspaceId, summary.id)
+      sessionId = await this.restoreBlank({ workspaceId: workspace.workspaceId }, summary.id)
     }
-    let target = workspace?.workspaceId ?? recentWorkspace(workspaces.items, sessions.byId)
+    const target = workspace?.workspaceId ?? recentWorkspace(workspaces.items, sessions.byId)
+    if (target === undefined && workspaces.items.length === 0) {
+      let recent: SessionListState['byId'][SessionId] | undefined
+      for (const id of sessions.ids) {
+        const item = sessions.byId[id]
+        if (item?.standalone !== true || workspaces.archivedSessionIds.includes(id)) continue
+        if (recent === undefined || item.updatedAt > recent.updatedAt) recent = item
+      }
+      if (recent !== undefined) {
+        sessionId = recent.blank ? await this.restoreBlank({ standalone: true }, recent.id) : recent.id
+        if (!navigation.aborted) this.replaceMain(sessionId, navigation, 'preserve')
+        return
+      }
+    }
     if (target === undefined && workspaces.items.length === 0 && sessions.ids.length === 0) {
-      const prepared = await this.initializeDefaultWorkspace(navigation)
-      if (navigation.aborted) return
-      target = prepared?.workspaceId
+      sessionId = await this.connectStandalone()
+      if (!navigation.aborted) this.replaceMain(sessionId, navigation, 'preserve')
+      return
     }
     if (sessionId === undefined && target !== undefined) sessionId = await this.connectWorkspace(target)
     if (sessionId !== undefined && !navigation.aborted) {
       this.replaceMain(sessionId, navigation, 'preserve')
-    }
-  }
-
-  private async initializeDefaultWorkspace(signal: AbortSignal): Promise<WorkspaceView | undefined> {
-    try {
-      return await this.workspaces.initializeDefault(signal)
-    } catch (_error: unknown) {
-      if (!signal.aborted) this.notify({ kind: 'defaultWorkspaceFailed' })
-      return undefined
     }
   }
 

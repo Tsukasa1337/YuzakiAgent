@@ -4,7 +4,7 @@ import { Service, type Context } from '@deepseek-ai/cordis'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { RemoteFailure } from '@deepseek-ai/dsh-typert-protocol'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
-import type { WorkspaceView } from '../types.ts'
+import type { WorkspaceCreateRequest, WorkspaceView } from '../types.ts'
 import type { ClientWorkspaceModel, WorkspaceSnapshot } from './model.ts'
 
 /** Structured create failure for callers that distinguish Host business errors. */
@@ -53,7 +53,7 @@ export interface IWorkspaces {
    * @param input - Host create payload.
    * @returns the created or idempotently resolved Workspace.
    */
-  create(input: { path: string }): Promise<WorkspaceView>
+  create(input: { path: string; icon?: WorkspaceCreateRequest['icon'] }): Promise<WorkspaceView>
   /**
    * Initialize or reuse the default Workspace.
    * @param signal - caller lifetime.
@@ -64,9 +64,10 @@ export interface IWorkspaces {
    * Rename a Workspace.
    * @param workspaceId - target Workspace.
    * @param title - new display title.
+   * @param icon - optional new label icon.
    * @returns the renamed Workspace.
    */
-  rename(workspaceId: WorkspaceId, title: string): Promise<WorkspaceView>
+  rename(workspaceId: WorkspaceId, title: string, icon?: WorkspaceCreateRequest['icon']): Promise<WorkspaceView>
   /**
    * Delete a Workspace registration without deleting Sessions or files.
    * @param workspaceId - target Workspace.
@@ -136,8 +137,10 @@ export class WorkspaceController extends Service implements IWorkspaces {
     this.list = model
   }
 
-  async create(input: { path: string }): Promise<WorkspaceView> {
-    const result = await this.model.create(input)
+  async create(input: { path: string; icon?: WorkspaceCreateRequest['icon'] }): Promise<WorkspaceView> {
+    const result = await this.model.create({
+      path: input.path, ...(input.icon === undefined ? {} : { icon: input.icon }),
+    })
     if (!result.ok) throw new WorkspaceCreateError(result.error)
     return result.value.workspace
   }
@@ -148,8 +151,8 @@ export class WorkspaceController extends Service implements IWorkspaces {
     return result.value?.workspace
   }
 
-  async rename(workspaceId: WorkspaceId, title: string): Promise<WorkspaceView> {
-    const result = await this.model.rename(workspaceId, title)
+  async rename(workspaceId: WorkspaceId, title: string, icon?: WorkspaceCreateRequest['icon']): Promise<WorkspaceView> {
+    const result = await this.model.rename(workspaceId, title, icon)
     if (!result.ok) throw commandError('rename', result.error)
     return result.value.workspace
   }

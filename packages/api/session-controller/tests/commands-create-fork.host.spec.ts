@@ -12,6 +12,7 @@ import SessionStore from '@deepseek-ai/dsh-session-store'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import TypertRegistry from '@deepseek-ai/dsh-typert-registry'
 import type { Workspace, WorkspaceId } from '@deepseek-ai/dsh-workspace'
+import { workspaceIndependentDirectory } from '@deepseek-ai/dsh-workspace'
 import { describe, expect, it, vi } from 'vitest'
 import {
   ApiSessionAgentController,
@@ -116,6 +117,32 @@ describe('Session creation failures', () => {
     await failed.fiber.dispose()
   })
 
+  it('creates workspace-independent Sessions in the reserved directory and keeps them out of Workspace reuse', async () => {
+    const ctx = await baseContext()
+    const member = brandString<SessionId>('workspace-member')
+    const archived = brandString<SessionId>('archived-free')
+    const fresh = brandString<SessionId>('fresh-free')
+    const get = vi.fn()
+    ctx.provide('workspaceRegistry', {
+      get,
+      list: () => [{ path: '/workspace', sessionIds: [member] }],
+      archivedSessionIds: [archived],
+    } as never)
+    const createSession = vi.fn(publishedSession(ctx, fresh))
+    const controller = new SessionCommandController(ctx, controllerAgents(ctx, { createSession }), '/default-workspace')
+
+    await expect(controller.create({ standalone: true })).resolves.toEqual({ sessionId: fresh })
+
+    expect(get).not.toHaveBeenCalled()
+    const request = createSession.mock.calls[0]?.[0]
+    expect(request?.cwd).toBe(workspaceIndependentDirectory())
+    expect(request?.cwd).not.toBe('/default-workspace')
+    expect(request?.reusable?.(member)).toBe(false)
+    expect(request?.reusable?.(archived)).toBe(false)
+    expect(request?.reusable?.(fresh)).toBe(true)
+    await ctx.fiber.dispose()
+  })
+
   it.each([
     {
       error: new RemoteError(
@@ -160,6 +187,8 @@ describe('Session creation failures', () => {
       workspaceId: 'workspace-1' as WorkspaceId,
       cwd: '/workspace',
     }), 'gateway/bad-request')
+    await expectFailure(controller.create({ standalone: true, workspaceId: 'workspace-1' as WorkspaceId }), 'gateway/bad-request')
+    await expectFailure(controller.create({ standalone: true, cwd: '/workspace' }), 'gateway/bad-request')
     await ctx.fiber.dispose()
   })
 

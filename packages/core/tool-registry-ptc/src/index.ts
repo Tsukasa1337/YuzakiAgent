@@ -104,6 +104,10 @@ export class PtcToolRegistry implements ToolRegistry {
     return name === this.entry.name ? this.entry : undefined
   }
 
+  has(name: string, scope?: ScopeKey): boolean {
+    return this.get(name) !== undefined || this.bindingEntries.get(name, scope) !== undefined
+  }
+
   getAll(): readonly ToolDefinition[] {
     return [this.entry]
   }

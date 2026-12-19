@@ -124,6 +124,20 @@ describe('TodoDock', () => {
     expect(screen.queryByTestId('todo-panel')).toBeNull()
   })
 
+  it('updates both the expanded rows and collapsed summary when the final write completes every task', () => {
+    const store = createSnapshotStore<{ value: readonly TodoItem[] | null | undefined }>({ value: LIST })
+    render(<TodoDock {...dockProps(store)} />)
+    fireEvent.click(screen.getByRole('button', { expanded: false }))
+    act(() => { store.set({ value: LIST.map(item => ({ ...item, status: 'completed' })) }) })
+    expect(screen.getByText('3 已完成')).toBeTruthy()
+    expect(screen.getAllByRole('img').map(node => node.getAttribute('aria-label')))
+      .toEqual(['已完成', '已完成', '已完成'])
+    expect(screen.queryByText(/进行中|待处理/)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { expanded: true }))
+    expect(screen.getByText('3 已完成')).toBeTruthy()
+    expect(screen.queryByRole('list')).toBeNull()
+  })
+
   it('registers before the goal and queue entries', () => {
     expect(todoDockEntry.name).toBe('conversation-todo-dock')
     expect(todoDockEntry.inject).toEqual(['slots'])

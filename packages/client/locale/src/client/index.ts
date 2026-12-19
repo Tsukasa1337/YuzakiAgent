@@ -248,7 +248,7 @@ export class LocaleRuntime {
    * @param id - a registered locale id; unknown ids throw.
    */
   setLocale(id: string): void {
-    const match = this.catalog.get(localeKey(id))
+    const match = localeKey(id) === 'zh' ? this.catalog.get('zh') : undefined
     if (match === undefined) throw new Error(`locale "${id}" is not registered`)
     this.preference = match.id
     if (this.snapshot.active !== match.id) this.publish(match.id, true)
@@ -317,12 +317,12 @@ export class LocaleRuntime {
   /** Resolve an explicit preference only while its definition is available. */
   private resolveActive(): LocaleId {
     if (this.preference === undefined) return this.provisional
-    return this.catalog.get(localeKey(this.preference))?.id ?? this.provisional
+    return this.preference === 'zh' ? this.preference : this.provisional
   }
 
   /** Snapshot the catalog in registration order. */
   private localeList(): readonly LocaleDefinition[] {
-    return Object.freeze([...this.catalog.values()])
+    return Object.freeze([...this.catalog.values()].filter(locale => locale.id === 'zh'))
   }
 
   /** Fail a new definition whose complete fallback path does not reach English. */
@@ -515,7 +515,7 @@ export class LocaleRuntime {
  * Host preference may replace this provisional value after plugin activation.
  */
 function resolveInitialLocale(locales: readonly LocaleDefinition[], languages?: readonly string[]): LocaleId {
-  return detectBrowserLocale(locales, languages) ?? FALLBACK_LOCALE
+  return detectBrowserLocale(locales, languages) ?? 'zh'
 }
 
 /**
