@@ -102,6 +102,8 @@ The catalog also supplies the per-image base64 byte limit. `requestImageMaxBytes
 
 pi exposes no separate soft-byte target: the shared encoder's `imageTargetBytes` equals its effective `maxImageBytes`. After the quality ladder, images that still exceed the limit are resized and re-encoded until they fit; an impossible limit fails explicitly. Stored attachments stay unchanged. Image descriptors and screenshot coordinates use the final encoded dimensions. Increase `requestImageBudgetCount` for smaller per-image allocations, or decrease it for larger ones; the aggregate cap still applies to actual payloads.
 
+The optional `excludedCatalogProviders` list names installed providers this composition withholds from the directory, sign-in flows, model discovery, and catalog-backed defaults. A route under a withheld id still works when its profile explicitly declares `api`, `baseURL`, and `models`; omitting the list keeps the full installed catalog.
+
 The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-llm-pi-ai) is the exhaustive source for every accepted field and its JSDoc.
 
 <a id="add-a-route-from-another-composition-layer"></a>

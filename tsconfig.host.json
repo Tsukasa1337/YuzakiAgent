@@ -9,12 +9,7 @@
   },
   "include": [
     "snapshots/session/headless.snapshot.ts",
-    "apps/web/product-isolation.ts",
-    "apps/web/katex-fonts.ts",
-    "apps/web/scripts/**/*.ts",
-    "apps/web/tests/**/*.ts",
-    "apps/web/tests/**/*.tsx",
-    "apps/web/stress-tests/reasoning-chunks.stress.ts",
+    "packages/bundle/web-app/renderer/*.ts",
     "apps/cli/tests/**/*.ts",
     "apps/plugin-market-generator/tests/**/*.ts",
     "apps/desktop/scripts/**/*.ts",
@@ -39,13 +34,12 @@
     "website/**/*.ts",
     "website/.vitepress/**/*.ts"
   ],
-  // Under apps/web/tests, packages/client, and benchmarks, a test file names the face
-  // it covers: `*.client.*` belongs to the Client face (`apps/web/tsconfig.json` or
+  // Under packages/client and benchmarks, a test file names the face
+  // it covers: `*.client.*` belongs to the Client face (`packages/bundle/web-app/renderer/tsconfig.json` or
   // `tsconfig.client.json`), everything else to this Host aggregate. The suffixes are
   // mutually exclusive, so test globs need no per-file entry.
   "exclude": [
     "apps/desktop/tests/keyboard.spec.ts",
-    "apps/web/tests/**/*.client.*",
     "packages/client/*/src/**",
     "benchmarks/**/*.client.ts",
     "benchmarks/**/*.client.tsx",
@@ -453,8 +447,9 @@
     { "path": "./packages/sdk/protocol" },
     { "path": "./packages/lsp/lsp" },
     { "path": "./packages/lsp/lsp-stdio" },
-    { "path": "./packages/lsp/tool-lsp" },
-    { "path": "./apps/cli" },
+   { "path": "./packages/lsp/tool-lsp" },
+    { "path": "./packages/redteam/redteam" },
+   { "path": "./apps/cli" },
     { "path": "./apps/plugin-market-generator" },
     { "path": "./packages/shared-texture/shared-texture/tsconfig.host.json" },
     { "path": "./apps/desktop-host" },

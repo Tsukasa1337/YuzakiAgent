@@ -104,16 +104,18 @@ function registrationFacts(profiles: ReadonlyMap<string, ResolvedPiAiProviderPro
  * @param profiles - the currently resolved provider profiles.
  * @param rows - entry id of the provider row in effect for each route that one serves.
  * @param settingsNs - entry id of this plugin's row.
+ * @param excludedCatalogProviders - installed providers this composition withholds from the directory.
  * @returns the directory entries in catalog order, declared routes last.
  */
 function directoryEntries(
   profiles: ReadonlyMap<string, ResolvedPiAiProviderProfile>,
   rows: ReadonlyMap<string, string>,
   settingsNs: string,
+  excludedCatalogProviders: readonly string[],
 ): LlmConfigurableProvider[] {
   const entries = new Map<string, LlmConfigurableProvider>()
   const declare = (provider: string, displayName: string, error?: string): void => {
-    const installed = catalogProvider(provider)
+    const installed = catalogProvider(provider, excludedCatalogProviders)
     const row = rows.get(provider)
     entries.set(provider, {
       provider,
@@ -127,7 +129,7 @@ function directoryEntries(
       ...error === undefined ? {} : { error },
     })
   }
-  for (const provider of catalogProviderIds()) declare(provider, provider)
+  for (const provider of catalogProviderIds(excludedCatalogProviders)) declare(provider, provider)
   for (const [provider, profile] of profiles) declare(provider, profile.displayName, profile.catalogError)
   return [...entries.values()]
 }
@@ -136,6 +138,7 @@ function directoryEntries(
 export function apply(ctx: Context, config: Config): void {
   ctx.inject(['settings'], (child) => { child.effect(() => child.settings.configure({ auto: false }, ctx.fiber)) })
   const settingsNs = ctx.fiber.entry?.options.id ?? NS
+  const excludedCatalogProviders = [...config.excludedCatalogProviders]
   let lastRaw: ReturnType<Config['providers']['get']> | undefined
   let memoized: ReadonlyMap<string, ResolvedPiAiProviderProfile> | undefined
   /**
@@ -149,7 +152,7 @@ export function apply(ctx: Context, config: Config): void {
   const own = (): ReadonlyMap<string, ResolvedPiAiProviderProfile> => {
     const raw = config.providers.get()
     if (raw === lastRaw && memoized !== undefined) return memoized
-    const next = resolveProfiles(structuredClone(raw) as import('./config.ts').Options['providers'], 'deferred')
+    const next = resolveProfiles(structuredClone(raw) as import('./config.ts').Options['providers'], 'deferred', excludedCatalogProviders)
     lastRaw = raw
     memoized = next
     return next
@@ -176,6 +179,7 @@ export function apply(ctx: Context, config: Config): void {
     assertServiceable(
       { providers: structuredClone(candidate.providers.get()) } as import('./config.ts').Options,
       { providers: structuredClone(config.providers.get()) } as import('./config.ts').Options,
+      excludedCatalogProviders,
     )
     return raw
   })
@@ -248,7 +252,7 @@ export function apply(ctx: Context, config: Config): void {
   // Scoped to the authorization seam rather than injected outright, because a
   // composition without it (headless, ACP) simply has no surface to sign in
   // from, while everything else this plugin does still works.
-  ctx.inject(['authorization'], (authorized) => { registerPiAiFlows(authorized, auth) })
+  ctx.inject(['authorization'], (authorized) => { registerPiAiFlows(authorized, auth, excludedCatalogProviders) })
   // The full installed catalog is configurable from the moment the plugin
   // mounts — dormant or not — so configuration surfaces can offer every
   // pi-ai provider before any route exists. Hand-declared routes join it as
@@ -256,7 +260,7 @@ export function apply(ctx: Context, config: Config): void {
   let directory: DirectoryRegistrationHandle | undefined
   let directoryFacts: unknown
   const ensureDirectory = (): void => {
-    const entries = directoryEntries(profiles(), routes().rows, settingsNs)
+    const entries = directoryEntries(profiles(), routes().rows, settingsNs, excludedCatalogProviders)
     if (deepEqualJson(entries, directoryFacts)) return
     // Atomic replace, never dispose-then-register: a route another adapter
     // family already declares (a profile keyed `deepseek-official`) would
@@ -292,6 +296,7 @@ export function apply(ctx: Context, config: Config): void {
   ctx.llm.registerModelDiscovery(settingsNs, (request, signal) => discoverModels(
     { ...request, ...signal === undefined ? {} : { signal } },
     () => storedDiscoveryProfile(request.provider),
+    excludedCatalogProviders,
   ))
   // Route effects bind to this apply fiber via the stable `ctx` reference,
   // even when a provider row's registration causes the swap. A bare

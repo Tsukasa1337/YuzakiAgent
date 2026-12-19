@@ -203,7 +203,7 @@ it('keeps product telemetry disabled on Web and Desktop after explicit profile, 
   const ids = ['desktop-product-telemetry', 'product-analytics', 'other']
   const patch = JSON.stringify([{ insert: ids.map(id => ({ id, name: id, disabled: true })) }])
   const installAnchor = stageInstallation({ base: { patch } })
-  const dir = resolveProfileDir('web', home)
+  const dir = resolveProfileDir('headless', home)
   initProfile(dir, ['base'])
   const patchPath = join(dir, 'application.patch.yml')
   const overlay = join(home, 'overlay.yml')
@@ -412,9 +412,9 @@ describe('loadProfile', () => {
     const home = tmp()
     expect(() => loadProfile('t', 'custom', anchor, home))
       .toThrow('profile "custom" does not exist')
-    loadProfile('t', 'web', anchor, home)
-    expect(readProfileManifest('t', resolveProfileDir('web', home)).dsh?.profile?.bundles)
-      .toEqual([...PROFILE_TEMPLATES.web?.bundles ?? []])
+    loadProfile('t', 'headless', anchor, home)
+    expect(readProfileManifest('t', resolveProfileDir('headless', home)).dsh?.profile?.bundles)
+      .toEqual([...PROFILE_TEMPLATES.headless?.bundles ?? []])
   })
 
   it('normalizes only the exact installation-owned headless bundle tuple', () => {

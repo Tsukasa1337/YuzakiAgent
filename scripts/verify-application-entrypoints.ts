@@ -53,14 +53,11 @@ const EXECUTABLE_SOURCE_ALLOWLIST = new Map<string, string>([
 
 /**
  * Root scripts that start an application must visibly select dsh: every `demo:*`
- * script needs a row here, and the Web start and development scripts are pinned
- * by name.
+ * script needs a row here.
  */
 const ROOT_LAUNCHER_POLICIES = new Map<string, LauncherPolicy>([
   ['demo:ptc', { kind: 'dsh-wrapper', wrapper: 'scripts/demo-ptc.mjs' }],
   ['demo:inspector', { kind: 'dsh-direct' }],
-  ['start:web', { kind: 'dsh-direct' }],
-  ['dev:web', { kind: 'dsh-wrapper', wrapper: 'scripts/dev-web.ts' }],
 ])
 
 const SOURCE_PATTERNS = [

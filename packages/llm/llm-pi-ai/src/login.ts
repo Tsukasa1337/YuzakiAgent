@@ -127,10 +127,15 @@ function restate(prompt: AuthPrompt): AuthorizationPrompt {
  * moment the plugin mounts rather than appearing once a profile does.
  * @param ctx - the plugin context carrying `ctx.authorization`.
  * @param auth - the injectables every collection here is built with.
+ * @param excludedCatalogProviders - installed providers this composition withholds.
  */
-export function registerPiAiFlows(ctx: Context, auth: PiAiAuthInjection): void {
-  for (const providerId of catalogProviderIds()) {
-    const provider = catalogProvider(providerId)
+export function registerPiAiFlows(
+  ctx: Context,
+  auth: PiAiAuthInjection,
+  excludedCatalogProviders: readonly string[] = [],
+): void {
+  for (const providerId of catalogProviderIds(excludedCatalogProviders)) {
+    const provider = catalogProvider(providerId, excludedCatalogProviders)
     const [first, ...rest] = loginMethods(provider)
     /* v8 ignore next 3 -- every id here names an installed provider and every
        installed provider ships a login, so no entry is skipped; the guard

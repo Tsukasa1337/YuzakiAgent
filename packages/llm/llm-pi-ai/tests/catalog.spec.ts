@@ -71,6 +71,37 @@ async function harness(config: LlmPiAi.Options): Promise<Context> {
   return ctx
 }
 
+describe('composition catalog exclusions', () => {
+  it('withholds installed providers from the directory and model discovery', async () => {
+    const ctx = await harness({ excludedCatalogProviders: ['deepseek'] })
+
+    const offered = ctx.llm.listConfigurableProviders().map(entry => entry.provider)
+    expect(offered).not.toContain('deepseek')
+    expect(offered).toContain('openai')
+    await expect(ctx.llm.discoverModels('llm-pi-ai', { provider: 'deepseek' })).rejects.toThrow(/set a baseURL/)
+  })
+
+  it('requires a withheld id to declare its own protocol, endpoint, and models', async () => {
+    expect(() => resolveProfiles({ deepseek: {} }, 'strict', ['deepseek'])).toThrow(/resolves no models/)
+    const ctx = await harness({
+      excludedCatalogProviders: ['deepseek'],
+      providers: {
+        deepseek: {
+          api: 'openai-completions',
+          baseURL: 'https://gateway.example/v1',
+          models: [{ id: 'private-model' }],
+        },
+      },
+    })
+
+    expect(ctx.llm.listConfigurableProviders().find(entry => entry.provider === 'deepseek')).toMatchObject({
+      declared: true,
+      settingsNs: 'llm-pi-ai',
+    })
+    expect((await ctx.llm.listModels('deepseek')).map(model => model.id)).toEqual(['private-model'])
+  })
+})
+
 describe('hand-declared providers', () => {
   it('serves a route pi-ai has never heard of from its own declaration', async () => {
     const server = await mockServer([{ events: textEvents }])

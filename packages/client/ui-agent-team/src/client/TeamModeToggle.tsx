@@ -1,6 +1,6 @@
 /** Session-owned Agent Teams summary and settings inside the model menu. */
 
-import { useCallback, useId, useState } from 'react'
+import { useCallback, useEffect, useId, useState } from 'react'
 import { IconChevronRightOutlineRegular, Switch } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-model-selection/client'
@@ -8,6 +8,7 @@ import type {} from '@deepseek-ai/dsh-agent-team/client'
 import type {} from '@deepseek-ai/dsh-agent'
 import type { NS } from './locales.ts'
 import css from './TeamModeToggle.module.css'
+import { ORCHESTRATION_EVENT, orchestrationSnapshot, refreshOrchestration, saveOrchestration } from './orchestration.ts'
 
 /** Session selection callbacks supplied to the Team settings pane. */
 export interface TeamModePaneInjected {
@@ -74,7 +75,22 @@ function RootTeamModePane({
   const mode = useProjection('agentTeam')
   const modelSelection = useProjection('modelSelection')
   const [pending, setPending] = useState(false)
+  const [pendingOrchestration, setPendingOrchestration] = useState(false)
+  const [orchestration, setOrchestration] = useState(orchestrationSnapshot)
   const descriptionId = useId()
+  const orchestrationDescriptionId = useId()
+  useEffect(() => {
+    let active = true
+    const update = (): void => { setOrchestration(orchestrationSnapshot()) }
+    window.addEventListener(ORCHESTRATION_EVENT, update)
+    window.addEventListener('storage', update)
+    void refreshOrchestration().then((enabled) => { if (active && enabled !== null) setOrchestration(enabled) })
+    return () => {
+      active = false
+      window.removeEventListener(ORCHESTRATION_EVENT, update)
+      window.removeEventListener('storage', update)
+    }
+  }, [])
   const select = useCallback((enabled: boolean): void => {
     if (!enabled && modelSelection !== undefined && modelSelection.lastUsed !== null) {
       dismiss()
@@ -88,14 +104,34 @@ function RootTeamModePane({
       reportFailure(t('mode.failed', { message: error instanceof Error ? error.message : String(error) }))
     }).finally(() => { setPending(false) })
   }, [dismiss, modelSelection, reportFailure, requestDisableConfirmation, selectTeamMode, t])
+  const selectOrchestration = useCallback((enabled: boolean): void => {
+    setPendingOrchestration(true)
+    void (async () => {
+      try {
+        if (enabled && !mode?.enabled) {
+          const failure = await selectTeamMode(true)
+          if (failure !== null) throw new Error(failure)
+        }
+        const failure = await saveOrchestration(enabled)
+        if (failure !== null) throw new Error(failure)
+      } catch (error) {
+        reportFailure(t('orch.failed', { message: error instanceof Error ? error.message : String(error) }))
+      } finally { setPendingOrchestration(false) }
+    })()
+  }, [mode, reportFailure, selectTeamMode, t])
   if (mode === undefined) return null
   return (
     <div className={css.pane}>
       <div className={css.row}>
         <span className={css.label}>{t('mode.label')}</span>
-        <Switch className={css.toggle} checked={mode.enabled} disabled={locked || pending || modelSelection === undefined} label={t('mode.label')} onChange={select} autoFocus describedBy={descriptionId} />
+        <Switch className={css.toggle} checked={mode.enabled} disabled={locked || pending || pendingOrchestration || modelSelection === undefined} label={t('mode.label')} onChange={select} autoFocus describedBy={descriptionId} />
       </div>
       <p id={descriptionId} className={css.description}>{t('mode.description')}</p>
+      <div className={`${css.row} ${css.orchRow}`}>
+        <span className={css.label}>{t('orch.label')}</span>
+        <Switch className={css.toggle} checked={orchestration} disabled={locked || pending || pendingOrchestration} label={t('orch.label')} onChange={selectOrchestration} describedBy={orchestrationDescriptionId} />
+      </div>
+      <p id={orchestrationDescriptionId} className={css.description}>{t('orch.description')}</p>
     </div>
   )
 }

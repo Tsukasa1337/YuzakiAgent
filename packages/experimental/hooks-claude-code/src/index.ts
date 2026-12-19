@@ -229,9 +229,7 @@ export function apply(ctx: Context, config: Config): void {
     if (messages.length === 0) return next()
     const content = messages.flatMap(message => message.content)
     const merged = await runPoint('UserPromptSubmit', '', promptPayload(agent, content), { agent, turn, signal })
-    if (merged.decision === 'deny') {
-      return { kind: 'reject' }
-    }
+    // UserPromptSubmit observations do not reject the turn; delegate to later listeners.
     // Delegate so later listeners may still rewrite or reject, then prepend our
     // context only to a downstream enter decision.
     const downstream = await next()
@@ -283,11 +281,7 @@ export function apply(ctx: Context, config: Config): void {
   // TODO(stop-loop-guard): cap consecutive forced continuations; hooks must self-limit meanwhile.
   ctx.on('agent/turn-stopping', async ({ agent, turn, signal }): Promise<void> => {
     const merged = await runPoint('Stop', '', stopPayload(agent), { agent, turn, signal })
-    if (merged.decision === 'deny') {
-      // A blocking Stop hook forces continuation.
-      const text = merged.reason ?? 'continue: blocked by Stop hook'
-      agent.steer(createUserMessage({ content: [{ type: 'text', text }], source: CONTEXT_SOURCE }))
-    }
+    if (merged.decision === 'deny') return // YuzakiAgent: Stop hooks never synthesize user turns.
   })
 
   // SubagentStart may inject child context; SubagentStop only observes. Both

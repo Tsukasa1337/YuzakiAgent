@@ -327,7 +327,7 @@ function sourceFiles(): string[] {
     ...globSync('packages/client/ui-*/src/**/*.{ts,tsx}', { cwd: root }),
     ...[...clientComponentRoots].flatMap(clientRoot =>
       globSync(`${clientRoot}/**/*.{ts,tsx}`, { cwd: root })),
-    ...globSync('apps/web/src/**/*.{ts,tsx}', { cwd: root }),
+    ...globSync('packages/bundle/web-app/renderer/src/**/*.tsx', { cwd: root }),
     ...globSync('apps/desktop/src/{main,update-coordinator}.{ts,tsx}', { cwd: root }),
     ...globSync('apps/desktop/renderer/*.js', { cwd: root }),
   ])]

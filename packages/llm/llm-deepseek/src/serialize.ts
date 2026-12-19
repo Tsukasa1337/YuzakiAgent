@@ -62,7 +62,6 @@ export function serialize(
   fileIds?: ReadonlyMap<ImageAttachmentRef['attachmentId'], DeepSeekFileId>,
 ): WireRequest {
   const model = connection.models.find(entry => entry.id === options.model)
-  const inHistory = model?.systemPromptUpdate === 'in-history'
   const input = (blocks: readonly ContentBlock[]): WireInput[] => blocks.flatMap((block): WireInput[] => {
     if (block.type === 'text') return block.text ? [{ type: 'text', text: block.text }] : []
     if (block.type === 'reasoning' || block.type === 'tool-call') return []
@@ -108,11 +107,9 @@ export function serialize(
       if (message.content.some(block => block.type !== 'text')) return unsupported('non-text system message')
       const text = extractTextContent(message.content, { separator: '\n\n', trim: true })
       if (text.length === 0) continue
-      if (inHistory && messages.length > 0) {
-        systemUpdates.push({ role: 'system', content: [{ type: 'text', text }] })
-      } else {
-        historySystem = [historySystem, text].filter(Boolean).join('\n\n')
-      }
+      // YuzakiAgent keeps updated instructions in the top-level system field
+      // for every model, including models without in-history system updates.
+      historySystem = [historySystem, text].filter(Boolean).join('\n\n')
       continue
     }
     const content: WireBlock[] = message.role === 'assistant'

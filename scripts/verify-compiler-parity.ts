@@ -13,7 +13,7 @@
  * whose emitted text differs by design, as that of TypeScript 6 and TypeScript 7 does.
  *
  * The run removes the repository's build output (`pnpm run clean`) and leaves the tree that the second
- * implementation built, so it must not run beside a build, a `dev:web` loop, or any gate that reads `lib/`.
+ * implementation built, so it must not run beside a build, a `dev:desktop` loop, or any gate that reads `lib/`.
  * It starts both implementations by name, whatever the environment selects.
  */
 

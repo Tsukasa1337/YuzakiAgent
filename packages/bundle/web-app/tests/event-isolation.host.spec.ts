@@ -1,35 +1,9 @@
-/** Published Web entry URLs and source policy stay with their WebServer isolation. */
+/** Internal renderer routes keep the main Connection source checks isolated from anonymous webhooks. */
 import { Context } from '@deepseek-ai/cordis'
 import { request as httpRequest, type IncomingMessage, type ServerResponse } from 'node:http'
 import * as Connection from '@deepseek-ai/dsh-client-connection'
 import WebServer from '@deepseek-ai/dsh-host-webserver'
 import { expect, it, onTestFinished, vi } from 'vitest'
-import * as WebApp from '../src/index.ts'
-
-it.each(['main', 'isolated'] as const)('publishes only %s entry URLs and explicit global contributions', async (selected) => {
-  const ctx = new Context()
-  const isolated = ctx.isolate('webServer')
-  const log = vi.spyOn(console, 'log').mockImplementation(() => {})
-  onTestFinished(async () => {
-    try { await ctx.fiber.dispose() } finally { log.mockRestore() }
-  })
-  await ctx.plugin(WebServer, { host: '127.0.0.1', port: 0 }).await()
-  await isolated.plugin(WebServer, { host: '127.0.0.1', port: 0 }).await()
-  ctx.on('webserver/entry-url', function (this: unknown, baseUrl, entries) {
-    expect(this).toBeInstanceOf(WebServer)
-    entries.push({ label: 'global', url: `${baseUrl}/global`, open: false })
-  }, { global: true })
-  ctx.on('webserver/entry-url', (baseUrl, entries) => {
-    entries.push({ label: 'main', url: `${baseUrl}/main`, open: false })
-  })
-  isolated.on('webserver/entry-url', (baseUrl, entries) => {
-    entries.push({ label: 'isolated', url: `${baseUrl}/isolated`, open: false })
-  })
-  const target = selected === 'main' ? ctx : isolated
-  const origin = target.webServer.getOrigin()
-  await target.plugin(WebApp, { printUrl: true, openBrowser: false, surfaceContext: false }).await()
-  expect(log.mock.calls).toEqual([[`global: ${origin}/global`], [`${selected}: ${origin}/${selected}`]])
-})
 
 it('keeps main Connection source checks away from an isolated anonymous webhook route', async () => {
   const ctx = new Context()

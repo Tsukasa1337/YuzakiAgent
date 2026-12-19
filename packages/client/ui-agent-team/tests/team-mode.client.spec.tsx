@@ -1,14 +1,110 @@
 // @vitest-environment jsdom
 
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { TeamModePane, TeamModeToggle, type TeamModePaneProps, type TeamModeToggleProps } from '../src/client/TeamModeToggle.tsx'
 import { de, en, es, fr, ja, pt, ru, zh } from '../src/client/locales.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  window.localStorage.clear()
+  vi.unstubAllGlobals()
+})
+
+function adminFetch(enabled: boolean, onSave?: (request: { op: string; enabled?: boolean }) => boolean | Error | Promise<boolean>) {
+  return vi.fn(async (_url: string, init?: RequestInit) => {
+    const request = JSON.parse(String(init?.body)) as { op: string; enabled?: boolean }
+    if (request.op === 'status') return { ok: true, status: 200, statusText: 'OK', json: async () => ({ ok: true, enabled }) }
+    const saved = onSave === undefined ? request.enabled : await onSave(request)
+    if (saved instanceof Error) return { ok: false, status: 503, statusText: 'Unavailable', json: async () => ({ ok: false, error: saved.message }) }
+    return { ok: true, status: 200, statusText: 'OK', json: async () => ({ ok: true, enabled: saved }) }
+  })
+}
+
+function postedRequests(request: ReturnType<typeof adminFetch>) {
+  return request.mock.calls.map(call => JSON.parse(String(call[1]?.body)) as { kind: string; op: string; enabled?: boolean })
+}
+
+it('enables orchestration together with Team mode and publishes the saved state', async () => {
+  const input = props(false)
+  const request = adminFetch(false)
+  vi.stubGlobal('fetch', request)
+  render(<TeamModePane {...input} />)
+  const orchestration = screen.getByRole('switch', { name: zh['orch.label'] })
+  const team = screen.getByRole('switch', { name: zh['mode.label'] })
+  await waitFor(() => { expect(postedRequests(request)).toContainEqual({ kind: 'orchestration', op: 'status' }) })
+  await act(async () => { fireEvent.click(orchestration) })
+  await waitFor(() => { expect(orchestration.getAttribute('aria-checked')).toBe('true') })
+  expect(input.selectTeamMode).toHaveBeenCalledExactlyOnceWith(true)
+  expect(postedRequests(request)).toContainEqual({ kind: 'orchestration', op: 'save', enabled: true })
+  expect(window.localStorage.getItem('yuzaki.orchestration')).toBe('1')
+  expect(orchestration.hasAttribute('disabled')).toBe(false)
+  expect(team.hasAttribute('disabled')).toBe(false)
+})
+
+it('saves orchestration without rewriting an already enabled Team mode', async () => {
+  const input = props(true)
+  const request = adminFetch(false)
+  vi.stubGlobal('fetch', request)
+  render(<TeamModePane {...input} />)
+  const orchestration = screen.getByRole('switch', { name: zh['orch.label'] })
+  await act(async () => { fireEvent.click(orchestration) })
+  await waitFor(() => { expect(orchestration.getAttribute('aria-checked')).toBe('true') })
+  expect(input.selectTeamMode).not.toHaveBeenCalled()
+  expect(postedRequests(request)).toContainEqual({ kind: 'orchestration', op: 'save', enabled: true })
+})
+
+it('disables orchestration directly while leaving Team mode enabled', async () => {
+  window.localStorage.setItem('yuzaki.orchestration', '1')
+  const input = props(true)
+  const request = adminFetch(true)
+  vi.stubGlobal('fetch', request)
+  render(<TeamModePane {...input} />)
+  const orchestration = screen.getByRole('switch', { name: zh['orch.label'] })
+  await waitFor(() => { expect(postedRequests(request)).toContainEqual({ kind: 'orchestration', op: 'status' }) })
+  await act(async () => { fireEvent.click(orchestration) })
+  await waitFor(() => { expect(orchestration.getAttribute('aria-checked')).toBe('false') })
+  expect(input.selectTeamMode).not.toHaveBeenCalled()
+  expect(postedRequests(request)).toContainEqual({ kind: 'orchestration', op: 'save', enabled: false })
+  expect(window.localStorage.getItem('yuzaki.orchestration')).toBe('0')
+})
+
+it('keeps the confirmed orchestration state and reports a rejected save', async () => {
+  const input = props(true)
+  const request = adminFetch(false, () => new Error('disk full'))
+  vi.stubGlobal('fetch', request)
+  render(<TeamModePane {...input} />)
+  const orchestration = screen.getByRole('switch', { name: zh['orch.label'] })
+  await act(async () => { fireEvent.click(orchestration) })
+  await waitFor(() => { expect(input.reportFailure).toHaveBeenCalledWith(expect.stringContaining('disk full')) })
+  expect(orchestration.getAttribute('aria-checked')).toBe('false')
+  expect(window.localStorage.getItem('yuzaki.orchestration')).not.toBe('1')
+  expect(orchestration.hasAttribute('disabled')).toBe(false)
+})
+
+it('blocks both switches while an orchestration enable sequence is pending', async () => {
+  const input = props(false)
+  const saved = Promise.withResolvers<boolean>()
+  onTestFinished(async () => { saved.resolve(false) })
+  const request = adminFetch(false, () => saved.promise)
+  vi.stubGlobal('fetch', request)
+  render(<TeamModePane {...input} />)
+  const orchestration = screen.getByRole('switch', { name: zh['orch.label'] })
+  const team = screen.getByRole('switch', { name: zh['mode.label'] })
+  await waitFor(() => { expect(postedRequests(request)).toContainEqual({ kind: 'orchestration', op: 'status' }) })
+  fireEvent.click(orchestration)
+  await waitFor(() => { expect(postedRequests(request)).toContainEqual({ kind: 'orchestration', op: 'save', enabled: true }) })
+  expect(team.hasAttribute('disabled')).toBe(true)
+  expect(orchestration.hasAttribute('disabled')).toBe(true)
+  await act(async () => { saved.resolve(true); await saved.promise })
+  await waitFor(() => { expect(orchestration.getAttribute('aria-checked')).toBe('true') })
+  expect(team.hasAttribute('disabled')).toBe(false)
+  expect(orchestration.hasAttribute('disabled')).toBe(false)
+})
+
 
 type TestProps = TeamModePaneProps & TeamModeToggleProps
 
@@ -94,12 +190,12 @@ it.each(['returned', 'error', 'string'])('reports rejected mode writes through t
     return 'offline'
   }))
   render(<TeamModePane {...input} />)
-  const toggle = screen.getByRole('switch')
+  const toggle = screen.getByRole('switch', { name: zh['mode.label'] })
   toggle.focus()
   await act(async () => { fireEvent.click(toggle) })
   expect(input.reportFailure).toHaveBeenCalledWith(expect.stringContaining('offline'))
-  expect(screen.getByRole('switch').getAttribute('aria-checked')).toBe('false')
-  expect(screen.getByRole('switch').hasAttribute('disabled')).toBe(false)
+  expect(screen.getByRole('switch', { name: zh['mode.label'] }).getAttribute('aria-checked')).toBe('false')
+  expect(screen.getByRole('switch', { name: zh['mode.label'] }).hasAttribute('disabled')).toBe(false)
 })
 
 it.each(Object.entries({ zh, en, ja, es, fr, de, ru, pt }).flatMap(([locale, dictionary]) =>
@@ -122,18 +218,18 @@ it.each(Object.entries({ zh, en, ja, es, fr, de, ru, pt }).flatMap(([locale, dic
 it('dismisses the menu before requesting disable confirmation after a recorded model request', () => {
   const input = props(true, undefined, undefined, true)
   render(<TeamModePane {...input} />)
-  fireEvent.click(screen.getByRole('switch'))
+  fireEvent.click(screen.getByRole('switch', { name: zh['mode.label'] }))
   expect(input.dismiss).toHaveBeenCalledOnce()
   expect(input.dismiss).toHaveBeenCalledBefore(vi.mocked(input.requestDisableConfirmation))
   expect(input.requestDisableConfirmation).toHaveBeenCalledOnce()
   expect(input.selectTeamMode).not.toHaveBeenCalled()
-  expect(screen.getByRole('switch').getAttribute('aria-checked')).toBe('true')
+  expect(screen.getByRole('switch', { name: zh['mode.label'] }).getAttribute('aria-checked')).toBe('true')
 })
 
 it.each([false, true])('enables directly regardless of model history (requested: %s)', async (requested) => {
   const input = props(false, undefined, undefined, requested)
   render(<TeamModePane {...input} />)
-  await act(async () => { fireEvent.click(screen.getByRole('switch')) })
+  await act(async () => { fireEvent.click(screen.getByRole('switch', { name: zh['mode.label'] })) })
   expect(input.selectTeamMode).toHaveBeenCalledWith(true)
   expect(input.requestDisableConfirmation).not.toHaveBeenCalled()
   expect(input.dismiss).not.toHaveBeenCalled()
@@ -142,7 +238,7 @@ it.each([false, true])('enables directly regardless of model history (requested:
 it('disables directly when a model is selected but no request has been recorded', async () => {
   const input = props(true)
   render(<TeamModePane {...input} />)
-  await act(async () => { fireEvent.click(screen.getByRole('switch')) })
+  await act(async () => { fireEvent.click(screen.getByRole('switch', { name: zh['mode.label'] })) })
   expect(input.selectTeamMode).toHaveBeenCalledWith(false)
   expect(input.requestDisableConfirmation).not.toHaveBeenCalled()
   expect(input.dismiss).not.toHaveBeenCalled()
@@ -151,8 +247,8 @@ it('disables directly when a model is selected but no request has been recorded'
 it('waits for model history before allowing the settings switch to change', () => {
   const input = props(true, undefined, undefined, 'loading')
   render(<TeamModePane {...input} />)
-  expect(screen.getByRole('switch').hasAttribute('disabled')).toBe(true)
-  fireEvent.click(screen.getByRole('switch'))
+  expect(screen.getByRole('switch', { name: zh['mode.label'] }).hasAttribute('disabled')).toBe(true)
+  fireEvent.click(screen.getByRole('switch', { name: zh['mode.label'] }))
   expect(input.selectTeamMode).not.toHaveBeenCalled()
   expect(input.requestDisableConfirmation).not.toHaveBeenCalled()
 })

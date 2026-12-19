@@ -9,9 +9,6 @@ import { runPnpmCommand } from './compile-referenced-projects.ts'
  * children and budget their startup. Corpus cases tolerate a sibling.
  */
 export const SERIAL_BENCH_FILES = [
-  'benchmarks/long-session-browser/long-session.bench.ts',
-  'benchmarks/rightbar-drag-browser/rightbar-drag.bench.ts',
-  'benchmarks/tool-history-browser/tool-history.bench.ts',
   'benchmarks/user-text/user-text.bench.client.ts',
   // Decode minima budget 10 ms and 30 ms; a sibling's sustained CPU load
   // slows every sample, which a minimum cannot absorb.
@@ -27,8 +24,6 @@ export const SERIAL_BENCH_FILES = [
   // Budgets the first conversation's latency over later ones in one process; a
   // sibling's CPU load lands on single conversations and moves that difference.
   'benchmarks/first-request/first-request.bench.ts',
-  // Built-CLI launch case: it budgets the startup difference between two homes.
-  'benchmarks/web-startup/web-startup.bench.ts',
 ] as const
 
 const CONFIG = ['--config', 'vitest.bench.config.ts'] as const

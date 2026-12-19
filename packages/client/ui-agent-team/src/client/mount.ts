@@ -15,6 +15,7 @@ import { TeamModePane, TeamModeToggle, type TeamModePaneInjected } from './TeamM
 import { TeamModelIcon } from './TeamModelIcon.tsx'
 import { teamActivities, TeamTaskContent } from './TeamBoard.tsx'
 import { TeamCommandRow } from './TeamCommandRow.tsx'
+import { saveOrchestration } from './orchestration.ts'
 import { en, ja, es, fr, de, ru, pt, NS, zh, type TeamKey } from './locales.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
@@ -42,6 +43,12 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
     scope.slots.inject('shell.overlay', function* () {
       const disableRequest = createSnapshotStore<TeamDisableRequest | null>(null)
       const selectTeamMode = async (sessionId: SessionId, enabled: boolean): Promise<string | null> => {
+        if (!enabled) {
+          // Orchestration needs Teams. Retire it first so a failed team write
+          // leaves a consistent, usable combination.
+          const orchestrationFailure = await saveOrchestration(false)
+          if (orchestrationFailure !== null) return orchestrationFailure
+        }
         const response = await scope.remote.agentTeams.setEnabled(sessionId, enabled)
         return response.ok ? null : response.error.message
       }

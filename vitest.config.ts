@@ -389,8 +389,8 @@ export default defineConfig({
         'packages/client/web/src/*',
         'packages/host/webserver/src/*',
         // The browser-worker runtime and its image packer: the executing
-        // composition is a real dedicated Worker driven by the web browser lane
-        // (apps/web/tests/preview-boot.e2e.ts), which unit-process V8 coverage
+        // composition is a real dedicated Worker driven by the Desktop browser lane,
+        // which unit-process V8 coverage
         // cannot observe. Unit specs cover the algorithmic cores; the assembled
         // evidence is that boot. TODO(webworker): revisit when a browser-grade
         // coverage lane exists.

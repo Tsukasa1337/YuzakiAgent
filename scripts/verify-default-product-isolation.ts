@@ -49,7 +49,7 @@ export interface ProductIsolationResult {
   packageCount: number
   sourceCount: number
   configCount: number
-  webPluginCount: number
+  rendererPluginCount: number
 }
 
 /**
@@ -74,7 +74,7 @@ export function verifyDefaultProductIsolation(root: string): ProductIsolationRes
     packages.set(manifest.name, pkg)
     directories.set(pkg.directory, pkg)
   }
-  for (const path of ['apps/cli/package.json', 'apps/web/package.json', 'python/sdk-runtime/package.json']) {
+  for (const path of ['apps/cli/package.json', 'packages/bundle/web-app/renderer/index.html', 'python/sdk-runtime/package.json']) {
     if (!existsSync(resolve(root, path))) failures.push(`missing default product root ${path}`)
   }
   const cli = directories.get(resolve(root, 'apps/cli'))
@@ -106,7 +106,8 @@ export function verifyDefaultProductIsolation(root: string): ProductIsolationRes
   const visited = new Set<string>()
   const sources = new Set<string>()
   const configs = new Set<string>()
-  let webPluginCount = 0
+  let rendererPluginCount = 0
+  const rendererRoot = resolve(root, 'packages/bundle/web-app/renderer')
   const isExperimental = (pkg: Package): boolean => isExperimentalPackageName(pkg.manifest.name)
     || display(pkg.directory).startsWith('packages/experimental/')
   const add = (pkg: Package, origin: string): void => {
@@ -169,7 +170,7 @@ export function verifyDefaultProductIsolation(root: string): ProductIsolationRes
     for (const specifier of collectRuntimeSourceSpecifiers(path, source)) sourceReference(specifier, path)
     for (const specifier of runtimeLocalSpecifiers(path, source)) {
       const local = followLocal && specifier.startsWith('/')
-        ? resolve(root, 'apps/web', `.${specifier.replace(/[?#].*$/, '')}`)
+        ? resolve(rendererRoot, `.${specifier.replace(/[?#].*$/, '')}`)
         : resolve(dirname(path), specifier.replace(/[?#].*$/, ''))
       const target = resolveSource(local)
       const resolved = target ?? local
@@ -185,7 +186,7 @@ export function verifyDefaultProductIsolation(root: string): ProductIsolationRes
     const visit = (entry: unknown): void => {
       if (!isRecord(entry)) return
       if (typeof entry.name === 'string') {
-        if (composedWeb) webPluginCount += 1
+        if (composedWeb) rendererPluginCount += 1
         const owner = ownerOf(path)
         if (entry.name.startsWith('.')) {
           const target = resolve(dirname(path), entry.name)
@@ -248,30 +249,30 @@ export function verifyDefaultProductIsolation(root: string): ProductIsolationRes
       }
       if (optionalBundles.has(name)) failures.push(`${PROFILE_SOURCE}: optional bundle ${name} must not be a default bundle`)
     }
-    const webLayers = selection.webBundles.flatMap((name) => {
+    const rendererLayers = selection.rendererBundles.flatMap((name) => {
       const pkg = packages.get(name)
       const bundle = pkg?.manifest.dsh?.bundle
       if (pkg === undefined || bundle === undefined) return []
       return [bundlePatchPaths(pkg.directory, bundle).flatMap(file => loadOverlayPatches('verify-default-product-isolation', file))]
     })
-    if (webLayers.length !== selection.webBundles.length) {
-      failures.push(`${PROFILE_SOURCE}: default Web bundle layers are incomplete`)
+    if (rendererLayers.length !== selection.rendererBundles.length) {
+      failures.push(`${PROFILE_SOURCE}: default Desktop renderer bundle layers are incomplete`)
     } else {
-      const entries = composeEntries(webLayers)
+      const entries = composeEntries(rendererLayers)
       scanEntries(entries, profilePath, true)
-      if (webPluginCount === 0) failures.push(`${PROFILE_SOURCE}: composed Web profile contains no plugins`)
+      if (rendererPluginCount === 0) failures.push(`${PROFILE_SOURCE}: composed Desktop renderer contains no plugins`)
     }
   } else failures.push(`missing default profile source ${PROFILE_SOURCE}`)
   const presets = globSync(PRESET_PATTERN, { cwd: root }).sort()
   if (presets.length === 0) failures.push(`no shipped presets matched ${PRESET_PATTERN}`)
   for (const path of presets) scanConfig(resolve(root, path))
 
-  const html = resolve(root, 'apps/web/index.html')
+  const html = resolve(rendererRoot, 'index.html')
   if (existsSync(html)) {
     const dom = new JSDOM(readFileSync(html, 'utf8'))
     try {
       const entries = [...dom.window.document.querySelectorAll('script[type="module"]')]
-      if (entries.length === 0) failures.push('apps/web/index.html: missing default module entry')
+      if (entries.length === 0) failures.push('packages/bundle/web-app/renderer/index.html: missing default module entry')
       for (const [index, entry] of entries.entries()) {
         const src = entry.getAttribute('src')
         if (src === null) {
@@ -279,15 +280,15 @@ export function verifyDefaultProductIsolation(root: string): ProductIsolationRes
           continue
         }
         if (/^(?:https?:)?\/\//.test(src)) {
-          failures.push(`apps/web/index.html: external default module entry cannot be checked: ${src}`)
+          failures.push(`packages/bundle/web-app/renderer/index.html: external default module entry cannot be checked: ${src}`)
           continue
         }
-        scanSource(resolve(root, 'apps/web', src.replace(/^\//, '')), true)
+        scanSource(resolve(rendererRoot, src.replace(/^\//, '')), true)
       }
     } finally {
       dom.window.close()
     }
-  } else failures.push('missing default Web entry apps/web/index.html')
+  } else failures.push('missing default Desktop renderer entry packages/bundle/web-app/renderer/index.html')
 
   for (const pkg of queue) {
     const { manifest } = pkg
@@ -306,7 +307,6 @@ export function verifyDefaultProductIsolation(root: string): ProductIsolationRes
       if (files.length === 0) failures.push(`${display(treePath)}: declared config tree has no composition files`)
       for (const path of files) scanConfig(resolve(treePath, path))
     }
-    if (display(pkg.directory) === 'apps/web') continue
     const files = globSync('src/**/*.{ts,tsx,mts,cts,js,mjs,cjs}', { cwd: pkg.directory,
       exclude: ['**/*.spec.*', '**/*.test.*', '**/*.d.ts', '**/tests/**', '**/__tests__/**', '**/node_modules/**'] })
     if (display(pkg.directory) === 'apps/cli' && files.length === 0) failures.push('apps/cli: no default runtime sources')
@@ -316,7 +316,7 @@ export function verifyDefaultProductIsolation(root: string): ProductIsolationRes
     }
   }
   return { failures: [...new Set(failures)], packageCount: visited.size,
-    sourceCount: sources.size, configCount: configs.size, webPluginCount }
+    sourceCount: sources.size, configCount: configs.size, rendererPluginCount }
 }
 
 function barePackageName(specifier: string): string {
@@ -356,18 +356,18 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /** Read the literal package lists that define installation-owned profile defaults and the optional bundles it ships. */
-function profilePackages(source: string): { packages: string[]; webBundles: string[]; optionalBundles: string[] } {
+function profilePackages(source: string): { packages: string[]; rendererBundles: string[]; optionalBundles: string[] } {
   const file = ts.createSourceFile(PROFILE_SOURCE, source, ts.ScriptTarget.Latest, true)
-  const required = new Set(['PROFILE_TEMPLATES', 'DEFAULT_PROFILE_BUNDLES'])
+  const required = new Set(['PROFILE_TEMPLATES', 'DEFAULT_PROFILE_BUNDLES', 'DESKTOP_RENDERER_BUNDLES'])
   const found = new Set<string>()
   const packages: string[] = []
-  const webBundles: string[] = []
+  const rendererBundles: string[] = []
   const optionalBundles: string[] = []
   const literals = (node: ts.Node, path: string[]): void => {
     if (ts.isStringLiteralLike(node)) {
       if (path[0] === 'OPTIONAL_BUNDLES') optionalBundles.push(node.text)
       else if (node.text.startsWith('@')) packages.push(node.text)
-      if (path.join('.') === 'PROFILE_TEMPLATES.web.bundles') webBundles.push(node.text)
+      if (path.join('.') === 'DESKTOP_RENDERER_BUNDLES') rendererBundles.push(node.text)
     } else if (ts.isArrayLiteralExpression(node)) node.elements.forEach((child) => { literals(child, path) })
     else if (ts.isObjectLiteralExpression(node)) node.properties.forEach((child) => { literals(child, path) })
     else if (ts.isPropertyAssignment(node)) {
@@ -396,8 +396,8 @@ function profilePackages(source: string): { packages: string[]; webBundles: stri
     }
   }
   if (found.size !== required.size) throw new Error(`${PROFILE_SOURCE}: missing default profile declarations`)
-  if (webBundles.length === 0) throw new Error(`${PROFILE_SOURCE}: missing default Web bundle list`)
-  return { packages, webBundles, optionalBundles }
+  if (rendererBundles.length === 0) throw new Error(`${PROFILE_SOURCE}: missing default Desktop renderer bundle list`)
+  return { packages, rendererBundles, optionalBundles }
 }
 
 if (import.meta.main) {
@@ -408,6 +408,6 @@ if (import.meta.main) {
   } else {
     console.log(`verify-default-product-isolation: ${String(result.packageCount)} packages, `
       + `${String(result.sourceCount)} runtime sources, ${String(result.configCount)} configurations, `
-      + `${String(result.webPluginCount)} composed Web plugins exclude experimental packages.`)
+      + `${String(result.rendererPluginCount)} composed Desktop renderer plugins exclude experimental packages.`)
   }
 }

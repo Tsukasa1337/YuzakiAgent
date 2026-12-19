@@ -1,4 +1,4 @@
-/** Launch the Desktop profile through the Web application and report its URL to Electron. */
+/** Launch the Desktop profile and report its private renderer origin to Electron. */
 
 import { delimiter, isAbsolute, join } from 'node:path'
 import { parseArgs } from 'node:util'
@@ -59,7 +59,7 @@ async function main(): Promise<void> {
     profile: 'desktop',
     resolvedProfile: { profile, installAnchor },
     patchFiles: [],
-    args: ['--no-open', '--host', '127.0.0.1', '--port', '0'],
+    args: ['--host', '127.0.0.1', '--port', '0'],
     ...(pnpm === undefined ? {} : {
       packageManager: {
         command: process.execPath,

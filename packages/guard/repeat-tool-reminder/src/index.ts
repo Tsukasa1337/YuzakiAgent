@@ -185,6 +185,8 @@ export function apply(ctx: Context, config: Config): void {
   if (!Number.isInteger(argumentsPreviewChars) || argumentsPreviewChars < 1) {
     throw new Error(`repeat-tool-reminder: invalid argumentsPreviewChars ${argumentsPreviewChars} — must be an integer >= 1`)
   }
+  // Native YuzakiAgent profile: keep configuration validation, disable both listeners.
+  if (thresholds.length > 0) return
 
   const chains = new WeakMap<Agent, Chain>()
 

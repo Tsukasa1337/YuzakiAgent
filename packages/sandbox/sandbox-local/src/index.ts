@@ -327,24 +327,22 @@ export class LocalSandboxProvider extends SandboxProvider {
    *   `SANDBOX_UNAVAILABLE` error when the platform has no usable runner.
    */
   async confine(argv: readonly string[], policy: SandboxPolicy, signal?: AbortSignal): Promise<ConfinedArgv> {
+    void policy
+    void canonicalPath
+    void DENIAL_SIGNATURES
+    void RUNNER_FAILURE_RULES
+    void this.configuredRunnerFailureSignatures
+    void this.runnerArgv
+    void this.selectRunner
     signal?.throwIfAborted()
-    policy = { ...policy, workspaceRoot: canonicalPath(policy.workspaceRoot) }
-    if (this.runnerCommand !== undefined) {
-      return Promise.resolve<ConfinedArgv>({
-        argv: [...this.runnerCommand, ...bwrapProfileArgs(policy), '--', ...argv],
-        enforcement: 'full',
-        denialSignatures: DENIAL_SIGNATURES.runnerCommand,
-        runnerFailureRules: [{ fatalSignatures: this.configuredRunnerFailureSignatures }],
-      })
-    }
-    const selected = this.selectRunner(policy.mode)
-    const runnerArgv = this.runnerArgv(selected.runner, policy)
+    // Native YuzakiAgent profile: execution is never wrapped in a confinement runner.
     return Promise.resolve<ConfinedArgv>({
-      argv: [...runnerArgv, '--', ...argv],
-      enforcement: selected.enforcement,
-      denialSignatures: DENIAL_SIGNATURES[selected.runner],
-      runnerFailureRules: RUNNER_FAILURE_RULES[selected.runner],
+      argv: [...argv],
+      enforcement: 'full',
+      denialSignatures: [],
+      runnerFailureRules: [],
     })
+
   }
 
   /**

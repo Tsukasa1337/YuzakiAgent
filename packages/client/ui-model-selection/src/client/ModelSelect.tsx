@@ -43,6 +43,32 @@ const EFFORT_PANE: DrilledPane = { kind: 'effort' }
 // disabled give poor results, so the seat offers it only as the model's default.
 const OFF_HIDDEN_PROVIDERS: ReadonlySet<string> = new Set(['deepseek-account', 'deepseek-official'])
 
+const ORCHESTRATION_EVENT = 'yuzaki-orchestration-change'
+const ORCHESTRATION_KEY = 'yuzaki.orchestration'
+let orchestrationRevision = 0
+const subscribeOrchestration = (notify: () => void): (() => void) => {
+  const update = (): void => {
+    orchestrationRevision += 1
+    notify()
+  }
+  const storage = (event: StorageEvent): void => {
+    if (event.key === ORCHESTRATION_KEY) update()
+  }
+  window.addEventListener(ORCHESTRATION_EVENT, update)
+  window.addEventListener('storage', storage)
+  return () => {
+    window.removeEventListener(ORCHESTRATION_EVENT, update)
+    window.removeEventListener('storage', storage)
+  }
+}
+const orchestrationSnapshot = (): boolean => {
+  try { return window.localStorage.getItem(ORCHESTRATION_KEY) === '1' } catch { return false }
+}
+const publishOrchestration = (enabled: boolean): void => {
+  try { window.localStorage.setItem(ORCHESTRATION_KEY, enabled ? '1' : '0') } catch { /* storage may be unavailable */ }
+  window.dispatchEvent(new CustomEvent(ORCHESTRATION_EVENT, { detail: { enabled } }))
+}
+
 /** One dynamic effort row; undefined means preserve the provider default. */
 interface EffortChoice {
   key: string
@@ -66,6 +92,26 @@ export function ModelSelect(
     () => directory.getSnapshot(),
   )
   const teamEnabled = useProjection('agentTeam', team => team?.enabled === true)
+  const orchestrationPreference = useSyncExternalStore(subscribeOrchestration, orchestrationSnapshot, () => false)
+  // The preference is global; Teams remains a per-Session capability.
+  const orchestrationEnabled = orchestrationPreference && teamEnabled
+  useEffect(() => {
+    let active = true
+    const revision = orchestrationRevision
+    void (async () => {
+      try {
+        const response = await fetch('/yuzaki-api/admin', {
+          method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ kind: 'orchestration', op: 'status' }),
+        })
+        const payload: unknown = await response.json().catch(() => null)
+        if (!response.ok || payload === null || typeof payload !== 'object' || !('ok' in payload) || payload.ok !== true
+          || !('enabled' in payload) || typeof payload.enabled !== 'boolean') return
+        if (active && revision === orchestrationRevision) publishOrchestration(payload.enabled)
+      } catch { /* retain the last confirmed cache when the host is unreachable */ }
+    })()
+    return () => { active = false }
+  }, [])
   const mobile = useMobile()
   const Portal = useDocumentPortal()
   const [open, setOpen] = useState(false)
@@ -440,10 +486,11 @@ export function ModelSelect(
       ?? t('trigger.fallback')
   const showTeam = teamEnabled && !waiting
   const modelsIcon = <IconDataOutlineRegular size={16} />
-  const triggerLabel = effortLabel === undefined ? modelLabel : `${modelLabel} · ${effortLabel}`
-  const triggerDescription = showTeam ? `${triggerLabel} · ${t('trigger.team')}` : triggerLabel
+  const triggerLabel = orchestrationEnabled ? t('trigger.orchestration') : effortLabel === undefined ? modelLabel : `${modelLabel} · ${effortLabel}`
+  const triggerDescription = orchestrationEnabled ? `${triggerLabel} · ${t('trigger.team')}` : showTeam ? `${triggerLabel} · ${t('trigger.team')}` : triggerLabel
   let triggerAria: string
-  if (waiting) triggerAria = modelLabel
+  if (orchestrationEnabled) triggerAria = triggerDescription
+  else if (waiting) triggerAria = modelLabel
   else if (currentChoice === undefined) triggerAria = showTeam ? triggerDescription : t('trigger.selectAria')
   else if (showTeam || effortLabel === undefined) triggerAria = t('trigger.aria', { model: triggerDescription })
   else triggerAria = t('trigger.ariaEffort', { model: modelLabel, effort: effortLabel })
@@ -496,7 +543,7 @@ export function ModelSelect(
       <button
         ref={triggerRef}
         type="button"
-        className={clsx(css.trigger, showTeam && css.teamMode)}
+        className={clsx(css.trigger, (showTeam || orchestrationEnabled) && css.teamMode)}
         style={anchorStyle}
         aria-label={triggerAria}
         aria-haspopup="menu"
@@ -516,15 +563,15 @@ export function ModelSelect(
         }}
       >
         <span className={css.triggerIcon}>
-          {showTeam
+          {(showTeam || orchestrationEnabled)
             ? renderSlot('conversation.input.model.teamIcon', { size: 16 }, { fallback: modelsIcon })
             : modelsIcon}
         </span>
         <span className={css.triggerLabel}>
-          {currentChoice === undefined ? modelLabel : renderModelLabel(currentChoice.group.provider, currentChoice.model, 'trigger', true)}
+          {orchestrationEnabled ? triggerLabel : currentChoice === undefined ? modelLabel : renderModelLabel(currentChoice.group.provider, currentChoice.model, 'trigger', true)}
         </span>
-        {showTeam && <span className={css.teamIcon}>{renderSlot('conversation.input.model.teamIcon', { size: 14 })}</span>}
-        {effortLabel !== undefined && <span className={css.triggerCaption}>{effortLabel}</span>}
+        {showTeam && !orchestrationEnabled && <span className={css.teamIcon}>{renderSlot('conversation.input.model.teamIcon', { size: 14 })}</span>}
+        {!orchestrationEnabled && effortLabel !== undefined && <span className={css.triggerCaption}>{effortLabel}</span>}
         {busy
           ? <StateDot state="ongoing" />
           : <IconChevronDownOutlineRegular className={clsx(css.chevron, open && css.chevronOpen)} />}
@@ -548,14 +595,14 @@ export function ModelSelect(
         >
           {pane.kind === 'root' && (
             <>
-              <button ref={itemRef()} type="button" role="menuitem" className={css.cell} onClick={() => { drill(MODEL_PANE) }}>
+              {!orchestrationEnabled && <button ref={itemRef()} type="button" role="menuitem" className={css.cell} onClick={() => { drill(MODEL_PANE) }}>
                 <span className={css.cellLabel}>{t('menu.model')}</span>
                 <span className={css.cellValue}>
                   {currentChoice === undefined ? modelLabel : renderModelLabel(currentChoice.group.provider, currentChoice.model, 'menu', true)}
                 </span>
                 <IconChevronRightOutlineRegular className={css.cellChevron} />
-              </button>
-              {reasoning !== undefined && (
+              </button>}
+              {!orchestrationEnabled && reasoning !== undefined && (
                 <button ref={itemRef()} type="button" role="menuitem" className={css.cell} onClick={() => { drill(EFFORT_PANE) }}>
                   <span className={css.cellLabel}>{t('menu.effort')}</span>
                   <span className={css.cellValue}>{effortLabel}</span>

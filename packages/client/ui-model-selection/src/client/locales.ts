@@ -10,7 +10,7 @@
 
 /** Simplified Chinese dictionary (the key-set source of truth). */
 export const zh = {
-  'provider.account': 'DeepSeek 账号',
+  'provider.account': 'YuzakiAgent 账号',
   'command.label': '模型',
   'command.description': '选择本会话使用的模型',
   'option.loadError': '目录加载失败：{message}',
@@ -18,6 +18,7 @@ export const zh = {
   'trigger.loading': '正在加载模型…',
   'trigger.selectAria': '请选择模型',
   'trigger.team': 'Team',
+  'trigger.orchestration': '编排模式',
   'trigger.aria': '选择模型，当前 {model}',
   'trigger.ariaEffort': '选择模型，当前 {model}，推理等级 {effort}',
   'menu.aria': '模型与推理等级',
@@ -41,7 +42,7 @@ export type ModelKey = keyof typeof zh
 
 /** English dictionary, checked complete against the zh key set. */
 export const en = {
-  'provider.account': 'DeepSeek Account',
+  'provider.account': 'YuzakiAgent Account',
   'command.label': 'Model',
   'command.description': 'Select the model for this conversation',
   'option.loadError': 'Catalog failed to load: {message}',
@@ -49,6 +50,7 @@ export const en = {
   'trigger.loading': 'Loading models…',
   'trigger.selectAria': 'Select model',
   'trigger.team': 'Team',
+  'trigger.orchestration': 'Orchestration',
   'trigger.aria': 'Select model, current {model}',
   'trigger.ariaEffort': 'Select model, current {model}, reasoning effort {effort}',
   'menu.aria': 'Model and reasoning effort',
@@ -69,7 +71,7 @@ export const en = {
 
 /** Japanese copy, checked against the English keys. */
 export const ja = {
-  'provider.account': 'DeepSeek アカウント',
+  'provider.account': 'YuzakiAgent アカウント',
   'command.label': 'モデル',
   'command.description': 'この会話で使用するモデルを選択',
   'option.loadError': 'カタログの読み込みに失敗しました: {message}',
@@ -77,6 +79,7 @@ export const ja = {
   'trigger.loading': 'モデルを読み込み中…',
   'trigger.selectAria': 'モデルを選択',
   'trigger.team': 'Team',
+  'trigger.orchestration': 'オーケストレーション',
   'trigger.aria': 'モデルを選択、現在 {model}',
   'trigger.ariaEffort': 'モデルを選択、現在 {model}、推論強度 {effort}',
   'menu.aria': 'モデルと推論強度',
@@ -97,7 +100,7 @@ export const ja = {
 
 /** Spanish dictionary, checked against the English keys. */
 export const es = {
-  'provider.account': 'Cuenta DeepSeek',
+  'provider.account': 'Cuenta YuzakiAgent',
   'command.label': 'modelo',
   'command.description': 'Selecciona el modelo para esta conversación',
   'option.loadError': 'No se pudo cargar el catálogo: {message}',
@@ -105,6 +108,7 @@ export const es = {
   'trigger.loading': 'Cargando modelos…',
   'trigger.selectAria': 'Seleccionar modelo',
   'trigger.team': 'Team',
+  'trigger.orchestration': 'Orquestación',
   'trigger.aria': 'Seleccionar modelo, actual {model}',
   'trigger.ariaEffort': 'Seleccionar modelo, {model} actual, esfuerzo de razonamiento {effort}',
   'menu.aria': 'Esfuerzo de modelo y razonamiento.',
@@ -125,7 +129,7 @@ export const es = {
 
 /** French dictionary, checked against the English keys. */
 export const fr = {
-  'provider.account': 'Compte DeepSeek',
+  'provider.account': 'Compte YuzakiAgent',
   'command.label': 'Modèle',
   'command.description': 'Sélectionnez le modèle pour cette conversation',
   'option.loadError': 'Échec du chargement du catalogue : {message}',
@@ -133,6 +137,7 @@ export const fr = {
   'trigger.loading': 'Chargement des modèles…',
   'trigger.selectAria': 'Sélectionnez le modèle',
   'trigger.team': 'Team',
+  'trigger.orchestration': 'Orchestration',
   'trigger.aria': 'Sélectionnez le modèle, {model} actuel',
   'trigger.ariaEffort': 'Sélectionnez le modèle, {model} actuel, effort de raisonnement {effort}',
   'menu.aria': 'Effort de modélisation et de raisonnement',
@@ -153,7 +158,7 @@ export const fr = {
 
 /** German dictionary, checked against the English keys. */
 export const de = {
-  'provider.account': 'DeepSeek-Konto',
+  'provider.account': 'YuzakiAgent-Konto',
   'command.label': 'Modell',
   'command.description': 'Wählen Sie das Modell für dieses Gespräch aus',
   'option.loadError': 'Katalog konnte nicht geladen werden: {message}',
@@ -161,6 +166,7 @@ export const de = {
   'trigger.loading': 'Modelle werden geladen…',
   'trigger.selectAria': 'Modell auswählen',
   'trigger.team': 'Team',
+  'trigger.orchestration': 'Orchestrierung',
   'trigger.aria': 'Modell auswählen, aktuell {model}',
   'trigger.ariaEffort': 'Modell auswählen, aktuell {model}, Argumentationsaufwand {effort}',
   'menu.aria': 'Modell- und Argumentationsaufwand',
@@ -181,7 +187,7 @@ export const de = {
 
 /** Russian dictionary, checked against the English keys. */
 export const ru = {
-  'provider.account': 'DeepSeek Аккаунт',
+  'provider.account': 'YuzakiAgent Аккаунт',
   'command.label': 'Модель',
   'command.description': 'Выберите модель для этого разговора',
   'option.loadError': 'Не удалось загрузить каталог: {message}.',
@@ -189,6 +195,7 @@ export const ru = {
   'trigger.loading': 'Загрузка моделей…',
   'trigger.selectAria': 'Выберите модель',
   'trigger.team': 'Team',
+  'trigger.orchestration': 'Оркестрация',
   'trigger.aria': 'Выберите модель, текущую {model}',
   'trigger.ariaEffort': 'Выберите модель, текущую версию {model}, аргументацию {effort}',
   'menu.aria': 'Модель и рассуждения',
@@ -209,7 +216,7 @@ export const ru = {
 
 /** Portuguese dictionary, checked against the English keys. */
 export const pt = {
-  'provider.account': 'DeepSeek Conta',
+  'provider.account': 'YuzakiAgent Conta',
   'command.label': 'Modelo',
   'command.description': 'Selecione o modelo para esta conversa',
   'option.loadError': 'Falha ao carregar o catálogo: {message}',
@@ -217,6 +224,7 @@ export const pt = {
   'trigger.loading': 'Carregando modelos…',
   'trigger.selectAria': 'Selecione o modelo',
   'trigger.team': 'Team',
+  'trigger.orchestration': 'Orquestração',
   'trigger.aria': 'Selecione o modelo, atual {model}',
   'trigger.ariaEffort': 'Selecione modelo, atual {model}, esforço de raciocínio {effort}',
   'menu.aria': 'Modelo e esforço de raciocínio',

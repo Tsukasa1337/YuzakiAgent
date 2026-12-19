@@ -1,4 +1,4 @@
-/** The delivered Web composition's Schedule rows, the optional bundles it ships switched off, and their display metadata. */
+/** The Desktop renderer composition's Schedule rows, the optional bundles it ships switched off, and their display metadata. */
 
 import { globSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -9,7 +9,7 @@ import type { EntryOptions } from '@deepseek-ai/cordis-plugin-loader'
 import { loadOverlayPatches } from '../packages/boot/app-boot/src/index.ts'
 import { readPluginMeta } from '../packages/boot/app-boot/src/package-meta.ts'
 import { bundlePatchPaths, composeEntries, initProfile, readProfileManifest } from '../packages/boot/app-boot/src/profile.ts'
-import { OPTIONAL_BUNDLES, PROFILE_TEMPLATES } from '../packages/util/official-bundles/src/bundles.ts'
+import { DESKTOP_RENDERER_BUNDLES, OPTIONAL_BUNDLES, PROFILE_TEMPLATES } from '../packages/util/official-bundles/src/bundles.ts'
 import type { DshBundleManifest } from '../packages/util/package-manifest/src/types.ts'
 import { createPluginProfile } from '../apps/desktop/src/project-manager.ts'
 
@@ -48,17 +48,17 @@ function flattenRows(entries: EntryOptions[]): EntryOptions[] {
   return entries.flatMap(entry => [entry, ...entry.group && Array.isArray(entry.config) ? flattenRows(entry.config as EntryOptions[]) : []])
 }
 
-function profileLayers(surface: 'web' | 'desktop'): ReturnType<typeof loadOverlayPatches>[] {
+function profileLayers(surface: 'renderer' | 'desktop'): ReturnType<typeof loadOverlayPatches>[] {
   const directory = mkdtempSync(join(tmpdir(), 'dsh-bundle-compatibility-'))
   onTestFinished(() => { rmSync(directory, { recursive: true, force: true }) })
   if (surface === 'desktop') createPluginProfile(directory)
-  else initProfile(directory, PROFILE_TEMPLATES.web.bundles)
+  else initProfile(directory, DESKTOP_RENDERER_BUNDLES)
   const names = readProfileManifest('test', directory).dsh?.profile?.bundles
   if (names === undefined) throw new Error(`${surface} profile has no bundle list`)
   return names.map(name => bundle(name).patches)
 }
 
-describe.each(['web', 'desktop'] as const)('%s optional bundle overrides', (surface) => {
+describe.each(['renderer', 'desktop'] as const)('%s optional bundle overrides', (surface) => {
   const selectedNames = ['@deepseek-ai/dsh-experimental-badge-skill-bundle', '@deepseek-ai/dsh-experimental-terminal-bundle']
 
   it('keeps established selectors for later configuration and disabled overrides', () => {
@@ -103,7 +103,7 @@ describe('optional bundles', () => {
     expect(OPTIONAL_BUNDLES).not.toContain('@deepseek-ai/dsh-experimental-inspector')
   })
 
-  it.each(['web', 'desktop'] as const)('requires explicit selection of Timeline on %s', (surface) => {
+  it.each(['renderer', 'desktop'] as const)('requires explicit selection of Timeline on %s', (surface) => {
     const name = '@deepseek-ai/dsh-timeline'
     const layers = profileLayers(surface)
     expect(OPTIONAL_BUNDLES).toContain(name)
@@ -112,7 +112,7 @@ describe('optional bundles', () => {
       .toContainEqual(expect.objectContaining({ id: 'timeline-experimental', name }))
   })
 
-  it.each(OPTIONAL_BUNDLES)('%s composes over the Web profile without a skipped patch', (name) => {
+  it.each(OPTIONAL_BUNDLES)('%s composes over the renderer composition without a skipped patch', (name) => {
     const { patches } = bundle(name)
     const warnings: string[] = []
     const composed = composeEntries([...shipped, patches], message => warnings.push(message))
@@ -192,7 +192,7 @@ describe('optional bundles', () => {
     }
   })
 
-  it('composes every lightweight selection as Host rows without changing any preset', () => {
+  it('composes every lightweight selection as Host rows without changing the unified preset', () => {
     const baseline = composeEntries(shipped)
     const layers = lightweight.map(name => bundle(name).patches)
     for (let mask = 0; mask < 2 ** lightweight.length; mask += 1) {
@@ -200,7 +200,7 @@ describe('optional bundles', () => {
       const warnings: string[] = []
       const composed = composeEntries([...shipped, ...selected], warning => warnings.push(warning))
       expect(warnings).toEqual([])
-      for (const id of ['preset-standard', 'preset-chat', 'preset-cordis', 'preset-ptc', 'preset-minimal']) {
+      for (const id of ['preset-standard']) {
         expect(presetRows(composed, id)).toEqual(presetRows(baseline, id))
       }
       const ids = flattenRows(composed).map(row => row.id)
@@ -228,21 +228,20 @@ describe('optional bundles', () => {
       .toBe('@deepseek-ai/dsh-session-title-all-prompts-llm')
   })
 
-  it('delivers the Schedule service and task page without a Host clock row', () => {
+  it('keeps the retired Schedule service and task page disabled without a Host clock row', () => {
     const composed = composeEntries(shipped)
-    // The delivered composition carries the Host Schedule service and its task
-    // page enabled; the clock stays preset-level, so no Host row declares it.
+    // YuzakiAgent removes the automation surface; both rows stay addressable but off.
     for (const row of [
       { id: 'schedule', name: '@deepseek-ai/dsh-schedule' },
       { id: 'ui-schedule', name: '@deepseek-ai/dsh-client-ui-schedule' },
     ]) {
-      expect(composed.filter(entry => entry.id === row.id && entry.name === row.name && entry.disabled !== true))
+      expect(composed.filter(entry => entry.id === row.id && entry.name === row.name && entry.disabled === true))
         .toHaveLength(1)
     }
     expect(composed.some(entry => entry.id === 'time-context')).toBe(false)
   })
 
-  it('keeps the clock and the reminder tools on the presets that declare them', () => {
+  it('keeps only the unified preset and omits the retired reminder tool', () => {
     const composed = composeEntries(shipped)
     type PresetRow = { id?: string; name?: string; disabled?: boolean; config?: unknown }
     const presetPlugins = (id: string): PresetRow[] => {
@@ -259,25 +258,16 @@ describe('optional bundles', () => {
       walk((row.config as { plugins: PresetRow[] }).plugins)
       return flat
     }
-    for (const id of ['preset-standard', 'preset-cordis', 'preset-ptc']) {
-      const plugins = presetPlugins(id)
-      for (const plugin of [
-        { id: 'time-context', name: '@deepseek-ai/dsh-time-context' },
-        { id: 'tool-schedule', name: '@deepseek-ai/dsh-tool-schedule' },
-      ]) {
-        const matches = plugins.filter(row => row.id === plugin.id && row.name === plugin.name)
-        expect(matches).toHaveLength(1)
-        expect(matches[0]?.disabled).not.toBe(true)
-      }
+    expect(composed.filter(entry => typeof entry.id === 'string' && entry.id.startsWith('preset-')).map(entry => entry.id))
+      .toEqual(['preset-standard'])
+    const plugins = presetPlugins('preset-standard')
+    const clock = plugins.filter(row => row.id === 'time-context' && row.name === '@deepseek-ai/dsh-time-context')
+    expect(clock).toHaveLength(1)
+    expect(clock[0]?.disabled).not.toBe(true)
+    expect(plugins.some(row => row.id === 'tool-schedule' || row.name === '@deepseek-ai/dsh-tool-schedule')).toBe(false)
+    for (const rowId of ['tool-subagent', 'tool-subagent-fork']) {
+      expect(plugins.find(plugin => plugin.id === rowId)?.config).not.toHaveProperty('toolFilter')
     }
-    for (const id of ['preset-standard', 'preset-cordis', 'preset-ptc']) {
-      for (const rowId of ['tool-subagent', 'tool-subagent-fork']) {
-        expect(presetPlugins(id).find(plugin => plugin.id === rowId)?.config).not.toHaveProperty('toolFilter')
-      }
-    }
-    // `minimal` declares neither, so it composes no clock reading and no reminder tool.
-    expect(presetPlugins('preset-minimal').some(row => row.name === '@deepseek-ai/dsh-time-context'
-      || row.name === '@deepseek-ai/dsh-tool-schedule')).toBe(false)
   })
 
   it.each(OPTIONAL_BUNDLES)('%s resolves a title, description, and icon in both shipped languages', (name) => {
@@ -292,10 +282,10 @@ describe('optional bundles', () => {
 })
 
 describe('Desktop remote configuration delivery', () => {
-  it('enables the private row by default and omits it from the Web profile', () => {
+  it('enables the private row by default and omits it from the renderer composition', () => {
     expect(composeEntries(profileLayers('desktop')).find(row => row.id === 'remote-config'))
       .toMatchObject({ name: '@deepseek-ai/dsh-remote-config', disabled: false })
-    expect(composeEntries(profileLayers('web')).some(row => row.id === 'remote-config')).toBe(false)
+    expect(composeEntries(profileLayers('renderer')).some(row => row.id === 'remote-config')).toBe(false)
   })
   it('allows a profile override to disable retrieval', () => {
     const entries = composeEntries([...profileLayers('desktop'), [{ id: 'remote-config', disabled: true }]])

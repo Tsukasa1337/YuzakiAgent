@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import { browserDependencyAnalysis, productWebBundleIsolation } from '../apps/web/product-isolation.ts'
+import { browserDependencyAnalysis, productWebBundleIsolation } from '../packages/bundle/web-app/renderer/product-isolation.ts'
 import { WebProductBundleIsolation } from './web-product-bundle-isolation.ts'
 import { EXPERIMENTAL_PACKAGE_NAME_EXCEPTIONS } from './experimental-package-policy.ts'
 import { BundleInputIsolation } from './bundle-input-isolation.ts'
@@ -21,7 +21,7 @@ vi.mock('node:fs', async (importOriginal) => {
 })
 
 // Vite is owned by the Web app rather than the repository's scripting dependencies.
-const vite = createRequire(new URL('../apps/web/package.json', import.meta.url))('vite') as {
+const vite = createRequire(new URL('../packages/bundle/web-app/package.json', import.meta.url))('vite') as {
   build(config: Record<string, unknown>): Promise<unknown>
 }
 

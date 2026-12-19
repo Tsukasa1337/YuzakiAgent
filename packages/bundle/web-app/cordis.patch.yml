@@ -16,8 +16,9 @@
 
 - id: system-prompt
   config:
+    includeHarnessIdentity: false
     personaPrefix: >-
-      You are a coding agent powered by the {{model}} model.
+      You are YuzakiAgent.
 
 # Full-text session search is opt-in (the base row's `openAt: never`). This
 # restatement keeps the Web values on one ephemeral in-memory index; a
@@ -152,14 +153,30 @@
     # which declare them in their own scope.
     - id: schedule
       name: '@deepseek-ai/dsh-schedule'
+      disabled: true
+
+    # YuzakiAgent 内置红队事实库（SQLite），为统一模式中的 redteam_* 工具提供 ctx.redteam。
+    - id: redteam-store
+      name: '@deepseek-ai/dsh-redteam/store'
+      config:
+        root: !!js dshHomePath('redteam')
+
+    # YuzakiAgent native runtime: cwd interpolation and retry/continue tracking.
+    - id: yuzaki-runtime
+      name: '@deepseek-ai/dsh-redteam/runtime'
+
+    - id: yuzaki-admin
+      name: '@deepseek-ai/dsh-redteam/admin'
 
     # Configuration-surface reads and writes over Typert Remote. Each method
     # reports an actionable error when its settings-domain provider is absent.
     - id: ui-settings-account
       name: '@deepseek-ai/dsh-client-ui-settings-account'
+      disabled: true
 
     - id: ui-account-notifications
       name: '@deepseek-ai/dsh-client-ui-account-notifications'
+      disabled: true
 
     - id: settings-controller
       name: '@deepseek-ai/dsh-api-settings-controller'
@@ -210,10 +227,10 @@
         compressionLevel: 1
         compressionThresholdBytes: 1024
 
-    # Web glue owned by this bundle: resolves the built frontend dist (an
+    # Renderer glue owned by this bundle: resolves the built Electron renderer (an
     # assembly fact of dsh-web-app, never user config), mounts the
     # frontend-static fallback owner and registers the bash runtime variable.
-    # Providers contribute entry URLs; this row owns printing and browser handoff.
+    # The Electron host owns the window and navigation.
     # Invocation-only values come from webStartup; the advertised URL is
     # this row's `publicUrl`, otherwise the bind-address URL.
     - id: web-runtime
@@ -222,8 +239,6 @@
       config:
         publicUrl: !!js ctx.webStartup.publicUrl
         surfaceContext: true
-        openBrowser: !!js ctx.webStartup.openBrowser
-        printUrl: true
 
     # Model context for an agent that inspects or extends the harness serving
     # this GUI: value-free prompt sections plus the current checkout and GUI
@@ -403,11 +418,13 @@
     # Without a profile-backed Host it reports itself unavailable.
     - id: ui-plugin-manager
       name: '@deepseek-ai/dsh-client-ui-plugin-manager'
+      disabled: true
 
     # Connector account sections on the Plugins page; CLI app plugins and MCP
     # connectors register their accounts with `ctx.connectorAccounts`.
     - id: ui-connector-account
       name: '@deepseek-ai/dsh-client-ui-connector-account'
+      disabled: true
 
     - id: ui-conversation
       name: '@deepseek-ai/dsh-client-ui-conversation'
@@ -424,6 +441,7 @@
     # Official occupants for the sidebar brand slots and the home whale frame layer.
     - id: ui-brand-official
       name: '@deepseek-ai/dsh-client-ui-brand-official'
+      disabled: true
 
     - id: ui-attachment
       name: '@deepseek-ai/dsh-client-ui-attachment'
@@ -514,6 +532,7 @@
     # service mounted above.
     - id: ui-schedule
       name: '@deepseek-ai/dsh-client-ui-schedule'
+      disabled: true
 
     # Session panel: the header toggle and the floating panel over the main
     # Conversation body, with the Environment section other plugins extend.
@@ -541,11 +560,13 @@
     # sessions created later. Absent a roster it renders nothing.
     - id: ui-agent-preset
       name: '@deepseek-ai/dsh-client-ui-agent-preset'
+      disabled: true
 
     # Region-local More menus: pin or unpin plugin launchers and start a
     # plugin draft.
     - id: entry-customization
       name: '@deepseek-ai/dsh-client-ui-entry-customization'
+      disabled: true
 
     - id: ui-settings-session-log
       name: '@deepseek-ai/dsh-client-ui-settings-session-log'
@@ -564,15 +585,19 @@
     # Host serves the namespace.
     - id: ui-settings-shell
       name: '@deepseek-ai/dsh-client-ui-settings-shell'
+      disabled: true
 
     - id: ui-settings-agent-loop
       name: '@deepseek-ai/dsh-client-ui-settings-agent-loop'
+      disabled: true
 
     - id: ui-settings-subagent
       name: '@deepseek-ai/dsh-client-ui-settings-subagent'
+      disabled: true
 
     - id: ui-settings-web-search
       name: '@deepseek-ai/dsh-client-ui-settings-web-search'
+      disabled: true
 
     # Plan control: the composer plan seat over the plan projection + /plan channel.
     - id: ui-plan
@@ -701,3 +726,39 @@
   disabled: false
   config:
     default: standard
+
+# YuzakiAgent ships without vendor-hosted accounts or API routes.
+# Third-party providers remain available through llm-pi-ai; its built-in
+# deepseek entry is withheld while explicitly configured custom routes remain.
+- id: llm-pi-ai
+  config:
+    excludedCatalogProviders:
+      - deepseek
+- id: desktop-product-telemetry
+  disabled: true
+- id: product-analytics
+  disabled: true
+- id: message-feedback
+  disabled: true
+- id: ui-message-feedback
+  disabled: true
+- id: deepseek-chat-import
+  disabled: true
+- id: deepseek-llm-api-extensions
+  disabled: true
+- id: session-log-deepseek
+  disabled: true
+- id: plugin-package-inventory-deepseek
+  disabled: true
+- id: deepseek-account
+  disabled: true
+- id: deepseek-auth
+  disabled: true
+- id: web-search-deepseek
+  disabled: true
+- id: web-deepseek-api
+  disabled: true
+- id: llm-deepseek
+  disabled: true
+- id: llm-deepseek-account
+  disabled: true

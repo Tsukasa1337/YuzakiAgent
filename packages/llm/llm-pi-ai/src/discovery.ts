@@ -299,6 +299,7 @@ export interface StoredModelDiscoveryProfile {
  * @param storedProfile - Host-owned headers and lazy credential resolution for
  *   the named route. It is read only on the path that reaches the network; the
  *   credential is resolved only when the draft carries none.
+ * @param excludedCatalogProviders - installed providers whose catalog defaults this composition withholds.
  * @returns the advertised models in endpoint order.
  * @throws LlmError when the protocol has no readable listing, the endpoint
  *   refuses or fails the request, or the reply is not a model listing.
@@ -306,11 +307,12 @@ export interface StoredModelDiscoveryProfile {
 export async function discoverModels(
   request: LlmModelDiscoveryOperation,
   storedProfile?: () => StoredModelDiscoveryProfile | undefined,
+  excludedCatalogProviders: readonly string[] = [],
 ): Promise<readonly LlmDiscoveredModel[]> {
   // A catalog route already has its answer, and a better one: the installed
   // entries carry context windows and output caps no listing endpoint reports.
   if (request.provider !== undefined) {
-    const installed = catalogModels(request.provider)
+    const installed = catalogModels(request.provider, excludedCatalogProviders)
     if (installed.size > 0) {
       return [...installed.values()].map(model => ({
         id: model.id,

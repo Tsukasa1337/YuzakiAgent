@@ -148,11 +148,12 @@ function reuseCatalogProvider(base: Provider, spec: ProviderSpec): Provider {
 /**
  * Build the pi-ai provider for one resolved route.
  * @param spec - the resolved route facts.
+ * @param excludedCatalogProviders - installed providers whose catalog defaults this composition withholds.
  * @returns the provider to register in the adapter's `Models` collection.
  * @throws Error when the route names a wire protocol this build cannot serve.
  */
-export function buildProvider(spec: ProviderSpec): Provider {
-  const catalog = catalogProvider(spec.provider)
+export function buildProvider(spec: ProviderSpec, excludedCatalogProviders: readonly string[] = []): Provider {
+  const catalog = catalogProvider(spec.provider, excludedCatalogProviders)
   // A catalog route keeping its catalog protocol reuses the catalog provider;
   // an explicit protocol means the deployment is repointing the route at a
   // different wire format, which only the protocol table can serve.

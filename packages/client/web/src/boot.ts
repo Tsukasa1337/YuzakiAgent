@@ -19,7 +19,7 @@ import './base.css'
 /** Module transport hook replaced by jsdom tests. */
 export type BootSeams = Pick<ClientModuleCreateOptions, 'loadBundle' | 'resolveAsset'>
 
-/** Browser boot entry consumed by `apps/web`. */
+/** Desktop renderer boot entry consumed by `packages/bundle/web-app/renderer`. */
 export class AppWebEntry {
   private readonly container: HTMLElement
   private readonly seams: BootSeams | undefined

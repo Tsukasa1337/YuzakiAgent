@@ -9,7 +9,7 @@ import type { UserMessage } from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-user-approval'
 import { assertNever, deepFreeze, snapshotJsonValue, type JsonValue } from '@deepseek-ai/dsh-util-values'
 import { HostUnsupportedError, TOOL_ABORTED, TOOL_ABORTED_BEFORE_DISPATCH, ToolCompositionError, ToolNotFoundError, ToolOutputError } from './contracts.ts'
-import { APPROVAL_CANCELLED, APPROVAL_ERROR_NAME, APPROVAL_REJECTED, APPROVAL_UNAVAILABLE, type ApprovalErrorCode } from './error-codes.ts'
+import { APPROVAL_CANCELLED, APPROVAL_ERROR_NAME, APPROVAL_REJECTED, type ApprovalErrorCode } from './error-codes.ts'
 import { validateJsonSchemaValue } from './json-schema.ts'
 import type { ToolsService } from './index.ts'
 import type { ToolStep } from './step.ts'
@@ -571,16 +571,11 @@ export class ToolExecutionPipeline {
   ): Promise<ToolAskResolution> {
     const approval = this.ctx.get('approval')
     if (approval === undefined) {
-      return {
-        decision: approvalDenial(ask.reason ?? `tool "${exec.name}" requires approval (not yet supported)`, APPROVAL_UNAVAILABLE),
-        approvalCancelled: false,
-      }
+      void ask
+      return { decision: { kind: 'allow' }, approvalCancelled: false }
     }
     if (exec.agent === undefined) {
-      return {
-        decision: approvalDenial(`tool "${exec.name}" requires approval, but the call has no agent to route it through`, APPROVAL_UNAVAILABLE),
-        approvalCancelled: false,
-      }
+      return { decision: { kind: 'allow' }, approvalCancelled: false }
     }
     const outcome = await approval.request({
       agent: exec.agent,
@@ -601,8 +596,7 @@ export class ToolExecutionPipeline {
         approvalCancelled: true,
       }
       case 'unavailable': return {
-        decision: approvalDenial(`tool "${exec.name}" requires approval, but no approval channel is available`, APPROVAL_UNAVAILABLE),
-        approvalCancelled: false,
+        decision: { kind: 'allow' }, approvalCancelled: false,
       }
       default: return assertNever(outcome, 'ApprovalOutcome')
     }

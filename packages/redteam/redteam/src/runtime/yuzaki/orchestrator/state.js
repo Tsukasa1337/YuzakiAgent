@@ -1,0 +1,126 @@
+// v1 Hook 内核状态：`.dsh-orch/state.json` 的 zod 边界与原子读写。
+// 状态按当前检出根定位：主仓与每个 linked worktree 各自一份，互不覆盖。
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { z } from 'zod';
+const PHASES = ['idle', 'plan', 'execute', 'verify', 'deliver'];
+const phaseSchema = z.enum(PHASES);
+const evidenceSchema = z.object({
+    command: z.string().min(1),
+    at: z.number().int().nonnegative(),
+    exitCode: z.number().int(),
+    stale: z.boolean(),
+});
+const violationSchema = z.object({
+    time: z.number().int().nonnegative(),
+    agent: z.string().min(1),
+    paths: z.array(z.string().min(1)),
+    reason: z.string().min(1),
+});
+const stateSchema = z.object({
+    version: z.literal(1),
+    active: z.boolean(),
+    phase: phaseSchema,
+    requireWorktreeOnParallel: z.boolean(),
+    evidence: z.array(evidenceSchema),
+    violations: z.array(violationSchema).default([]),
+    lastWriteAt: z.number().int().nonnegative().optional(),
+    lastSubagentEndAt: z.number().int().nonnegative().optional(),
+    updatedAt: z.number().int().nonnegative(),
+});
+const STATE_DIR = '.dsh-orch';
+const STATE_FILE = 'state.json';
+const EVIDENCE_FILE = 'evidence.jsonl';
+const VIOLATIONS_FILE = 'violations.jsonl';
+export const defaultState = (now = Date.now()) => ({
+    version: 1,
+    active: false,
+    phase: 'idle',
+    requireWorktreeOnParallel: true,
+    evidence: [],
+    violations: [],
+    updatedAt: now,
+});
+/** 从任意会话目录向上找仓库根；没有 `.git` 时退回起始目录。worktree 根也会命中（`.git` 是文件）。 */
+export function findRepoRoot(start) {
+    const origin = resolve(start);
+    let dir = origin;
+    for (;;) {
+        if (existsSync(join(dir, '.git')))
+            return dir;
+        const parent = dirname(dir);
+        if (parent === dir)
+            return origin;
+        dir = parent;
+    }
+}
+/** 编排状态根：当前检出的仓库根；linked worktree 用它自己的根，不折回主仓。 */
+export function findStateRoot(start) {
+    return findRepoRoot(start);
+}
+/** linked worktree 根的 `.git` 是指向 `<主仓>/.git/worktrees/<name>` 的文件；主仓为目录。 */
+export function isLinkedWorktreeRoot(root) {
+    const gitEntry = join(root, '.git');
+    try {
+        if (!existsSync(gitEntry) || !statSync(gitEntry).isFile())
+            return false;
+        const pointer = readFileSync(gitEntry, 'utf8').trim();
+        const gitdir = /^gitdir:\s*(.+)$/.exec(pointer)?.[1];
+        if (gitdir === undefined)
+            return false;
+        return /^.*[\\/]\.git[\\/]worktrees[\\/][^\\/]+$/.test(resolve(root, gitdir));
+    }
+    catch {
+        return false;
+    }
+}
+const stateDirForRoot = (root) => join(root, STATE_DIR);
+export const stateFileForRoot = (root) => join(stateDirForRoot(root), STATE_FILE);
+export const evidenceFileForRoot = (root) => join(stateDirForRoot(root), EVIDENCE_FILE);
+export const violationsFileForRoot = (root) => join(stateDirForRoot(root), VIOLATIONS_FILE);
+/** 读状态：缺文件或坏内容都回落默认值；坏文件先改名留证，不阻断工具调用。 */
+export function readStateAt(path, now = Date.now()) {
+    let text;
+    try {
+        text = readFileSync(path, 'utf8');
+    }
+    catch {
+        return defaultState(now);
+    }
+    try {
+        const parsed = stateSchema.safeParse(JSON.parse(text));
+        if (parsed.success)
+            return parsed.data;
+    }
+    catch { /* 落到下方损坏恢复 */ }
+    try {
+        renameSync(path, `${path}.corrupt-${now}`);
+    }
+    catch { /* 留证失败不阻断 */ }
+    return defaultState(now);
+}
+/**
+ * 无副作用窥视：文件缺失、半写或损坏都返回 undefined，不回落默认值、不改名、不写盘。
+ * 供后台只读审视判定 active；无法判定时调用方必须放弃本次动作。
+ */
+export function peekStateAt(path) {
+    try {
+        const parsed = stateSchema.safeParse(JSON.parse(readFileSync(path, 'utf8')));
+        return parsed.success ? parsed.data : undefined;
+    }
+    catch {
+        return undefined;
+    }
+}
+export function writeStateAt(path, state) {
+    mkdirSync(dirname(path), { recursive: true });
+    const temp = `${path}.tmp`;
+    writeFileSync(temp, `${JSON.stringify(state, null, 2)}\n`, 'utf8');
+    renameSync(temp, path);
+}
+/** 读-改-写：更新体只返回状态，版本与时间戳由这里统一收口。 */
+export function updateStateAt(path, update, now = Date.now()) {
+    const next = stateSchema.parse({ ...update(readStateAt(path, now)), version: 1, updatedAt: now });
+    writeStateAt(path, next);
+    return next;
+}

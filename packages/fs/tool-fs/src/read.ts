@@ -13,7 +13,7 @@ import { requireRegularReadTarget, resolveRegularReadTarget } from './read-targe
 import type { CallFileSelection, CallFiles } from './exec-host.ts'
 
 /** Default and maximum number of lines returned by one `read` call (the `readLimit` config). */
-export const READ_LIMIT = 2000
+export const READ_LIMIT = 20000
 
 /**
  * Default streaming threshold (the `readStreamMinSize` config): files at or

@@ -113,6 +113,13 @@ describe('task-board browser plugin', () => {
   })
 
   it('registers the summary and settings pane when Agent Teams arrives and reports each execution outcome', async () => {
+    type FetchResult = { ok: boolean; status: number; statusText: string; json: () => Promise<Record<string, unknown>> }
+    const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<FetchResult>>(async (_url, init) => {
+      const request = JSON.parse(String(init?.body)) as { enabled: boolean }
+      return { ok: true, status: 200, statusText: 'OK', json: async () => ({ ok: true, enabled: request.enabled }) }
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    onTestFinished(() => { vi.unstubAllGlobals() })
     const b = await bench()
     b.ctx.slots.register({
       name: 'conversation.input.model',
@@ -146,6 +153,12 @@ describe('task-board browser plugin', () => {
     setEnabled.mockResolvedValueOnce({ ok: true, value: undefined })
     await expect(mode.selectTeamMode(false)).resolves.toBeNull()
     expect(setEnabled).toHaveBeenLastCalledWith('chosen-session', false)
+    expect(fetchMock).toHaveBeenLastCalledWith('/yuzaki-api/admin', expect.objectContaining({ method: 'POST' }))
+    expect(JSON.parse(String(fetchMock.mock.calls.at(-1)?.[1]?.body))).toEqual({ kind: 'orchestration', op: 'save', enabled: false })
+    const beforeFailure = setEnabled.mock.calls.length
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 503, statusText: 'Unavailable', json: async () => ({ ok: false, error: 'preference offline' }) })
+    await expect(mode.selectTeamMode(false)).resolves.toBe('preference offline')
+    expect(setEnabled).toHaveBeenCalledTimes(beforeFailure)
     setEnabled.mockResolvedValueOnce({ ok: false, error: new RemoteError('gateway/internal', 'connection failed', {}) })
     await expect(mode.selectTeamMode(true)).resolves.toBe('connection failed')
     const overlayEntry = () => b.ctx.slots.entries('shell.overlay').find(candidate => candidate.component === TeamDisableConfirmation)

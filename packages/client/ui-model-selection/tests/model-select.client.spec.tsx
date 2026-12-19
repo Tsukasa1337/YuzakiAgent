@@ -97,7 +97,68 @@ beforeEach(() => {
   })
 })
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  window.localStorage.clear()
+  vi.unstubAllGlobals()
+})
+
+describe('ModelSelect orchestration', () => {
+  const status = (enabled: boolean) => vi.fn(async () => ({
+    ok: true, status: 200, statusText: 'OK', json: async () => ({ ok: true, enabled }),
+  }))
+  const orchestrationSlots: ComponentProps<typeof ModelSelect>['renderSlot'] = (name, _owner, options) => {
+    if (name === 'conversation.input.model.teamIcon') return <svg data-icon="dsw-icon-agents-outline-regular" width={16} height={16} />
+    if (name === 'conversation.input.model.options') return <div data-testid="orchestration-options" />
+    return options?.fallback ?? null
+  }
+
+  it('replaces the model trigger and hides model and effort controls when orchestration is active', async () => {
+    window.localStorage.setItem('yuzaki.orchestration', '1')
+    const request = status(true)
+    vi.stubGlobal('fetch', request)
+    render(<ModelSelect {...responsiveHooks()} renderSlot={orchestrationSlots} locked={false} available
+      directory={createSnapshotStore(state())} load={vi.fn()} resolveText={resolveText} select={vi.fn()} t={t} team />)
+    const trigger = screen.getByRole('button', { name: '编排模式 · Team' })
+    expect(trigger.textContent).toBe('编排模式')
+    expect(trigger.title).toBe('编排模式 · Team')
+    expect(trigger.querySelectorAll('svg[data-icon="dsw-icon-agents-outline-regular"]')).toHaveLength(1)
+    expect(trigger.querySelector('[data-provider-id]')).toBeNull()
+    fireEvent.click(trigger)
+    expect(screen.getByTestId('orchestration-options')).toBeTruthy()
+    expect(screen.queryByRole('menuitem', { name: /^模型/ })).toBeNull()
+    expect(screen.queryByRole('menuitem', { name: /^推理等级/ })).toBeNull()
+    await waitFor(() => { expect(request).toHaveBeenCalledWith('/yuzaki-api/admin', expect.objectContaining({ method: 'POST' })) })
+  })
+
+  it('keeps the normal model controls on a session where Team mode is disabled', async () => {
+    window.localStorage.setItem('yuzaki.orchestration', '1')
+    vi.stubGlobal('fetch', status(true))
+    render(<ModelSelect {...responsiveHooks()} renderSlot={orchestrationSlots} locked={false} available
+      directory={createSnapshotStore(state())} load={vi.fn()} resolveText={resolveText} select={vi.fn()} t={t} team={false} />)
+    const trigger = screen.getByRole('button', { name: '选择模型，当前 DeepSeek-V4-Flash，推理等级 High' })
+    expect(trigger.textContent).toBe('DeepSeek-V4-FlashHigh')
+    fireEvent.click(trigger)
+    expect(screen.getByRole('menuitem', { name: /^模型/ })).toBeTruthy()
+    expect(screen.getByRole('menuitem', { name: /^推理等级/ })).toBeTruthy()
+    expect(screen.getByTestId('orchestration-options')).toBeTruthy()
+  })
+
+  it('reconciles a stale enabled cache with the host state', async () => {
+    window.localStorage.setItem('yuzaki.orchestration', '1')
+    vi.stubGlobal('fetch', status(false))
+    render(<ModelSelect {...responsiveHooks()} renderSlot={orchestrationSlots} locked={false} available
+      directory={createSnapshotStore(state())} load={vi.fn()} resolveText={resolveText} select={vi.fn()} t={t} team />)
+    const trigger = await screen.findByRole('button', { name: '选择模型，当前 DeepSeek-V4-Flash · High · Team' })
+    expect(trigger.textContent).toBe('DeepSeek-V4-FlashHigh')
+    expect(window.localStorage.getItem('yuzaki.orchestration')).toBe('0')
+    expect(trigger.querySelectorAll('[data-icon="dsw-icon-agents-outline-regular"]')).toHaveLength(2)
+    fireEvent.click(trigger)
+    expect(screen.getByRole('menuitem', { name: /^模型/ })).toBeTruthy()
+    expect(screen.getByRole('menuitem', { name: /^推理等级/ })).toBeTruthy()
+  })
+})
+
 
 describe('ModelSelect label slot', () => {
   it('distinguishes identical model names and ids by provider across all placements and restores labels on unload', async () => {

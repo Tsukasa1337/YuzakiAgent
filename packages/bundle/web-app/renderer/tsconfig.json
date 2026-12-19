@@ -1,0 +1,19 @@
+{
+  "extends": "../../../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "outDir": "../../lib/types/renderer",
+    "jsx": "react-jsx",
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "types": ["node"]
+  },
+  "include": ["src"],
+  "references": [
+    { "path": "../../../experimental/auto-review" },
+    { "path": "../../../client/store" },
+    { "path": "../../../client/web" },
+    { "path": "../../../client/modules/tsconfig.host.json" },
+    { "path": "../../../test-support/client-runtime" },
+    { "path": "../../../test-support/remote-mock" }
+  ]
+}

@@ -16,21 +16,17 @@ import {
   taskkillArgs,
   type Gate,
   type GateResult,
-  type Mode,
 } from './run-gates.ts'
 
-// Graph fixtures select their own browser pool instead of inheriting the CI
-// host's pool, and coverage gates take their shape from the values each case
-// sets, not from the lane that runs this file (a partitioned lane exports
+// Coverage gates take their shape from the values each case sets, not from the
+// lane that runs this file (a partitioned lane exports
 // DSH_COVERAGE_PARTITIONS to every child).
 beforeEach(() => {
-  vi.stubEnv('DSH_WEB_SNAPSHOT_WORKERS', undefined)
   vi.stubEnv('DSH_COVERAGE_SHARD', undefined)
   vi.stubEnv('DSH_BENCH_PHASE', undefined)
   vi.stubEnv('DSH_COVERAGE_MAX_WORKERS', undefined)
   vi.stubEnv('DSH_COVERAGE_PARTITIONS', undefined)
   vi.stubEnv('DSH_CLI_HELP_CONCURRENCY', undefined)
-  vi.stubEnv('DSH_CI_PLAYWRIGHT_INSTALL', undefined)
 })
 afterEach(() => vi.unstubAllEnvs())
 
@@ -182,14 +178,13 @@ describe('CI worker allocation', () => {
     if (cpus <= 2) expect(env.DSH_COVERAGE_PARTITIONS).toBeUndefined()
   })
 
-  it('bounds overlapping readers and lets the isolated browser pool use the runner', () => {
+  it('bounds overlapping readers to the runner budget', () => {
     const env = ciWorkerEnvironment('ci-consumers', { CI: 'true' }, 16)
     expect(env).toMatchObject({
       DSH_OXLINT_THREADS: '8',
       DSH_PUBLINT_CONCURRENCY: '8',
       DSH_SNAPSHOT_MAX_WORKERS: '1',
       DSH_SNAPSHOT_MAX_CONCURRENCY: '8',
-      DSH_WEB_SNAPSHOT_WORKERS: '16',
     })
   })
 
@@ -198,7 +193,6 @@ describe('CI worker allocation', () => {
       DSH_OXLINT_THREADS: '6',
       DSH_COVERAGE_MAX_WORKERS: '48',
       DSH_COVERAGE_PARTITIONS: '32',
-      DSH_WEB_SNAPSHOT_WORKERS: '12',
     })
     expect(defaultConcurrency('ci-static', 60, 256, {})).toEqual({
       workers: 12,
@@ -214,7 +208,6 @@ describe('CI worker allocation', () => {
       DSH_OXLINT_THREADS: '1',
       DSH_PUBLINT_CONCURRENCY: '1',
       DSH_SNAPSHOT_MAX_CONCURRENCY: '1',
-      DSH_WEB_SNAPSHOT_WORKERS: '1',
     }
     const additions = ciWorkerEnvironment('ci-primary', inherited, 64)
     expect(additions).toEqual({ DSH_SNAPSHOT_MAX_WORKERS: '1' })
@@ -259,7 +252,6 @@ describe('gate graph validation', () => {
     'ci-consumers',
     'ci-build',
     'ci-consumers-prebuilt',
-    'ci-web-snapshot-prebuilt',
     'ci-windows-blocking',
     'ci-windows-complete',
     'ci-windows-observational-ready',
@@ -288,7 +280,7 @@ describe('gate graph validation', () => {
       displayCommand: 'pnpm exec tsx scripts/run-ci-bench.ts',
       args: ['/private/pnpm.cjs', 'exec', 'tsx', 'scripts/run-ci-bench.ts'],
     })
-    expect(scripts['test:bench']).toBe('npm run build:bench && npm run build:web && npm run test:bench:built')
+    expect(scripts['test:bench']).toBe('npm run build:bench && npm run build:renderer && npm run test:bench:built')
     expect(scripts['build:bench']).toBe(
       'npm run build:native-system && npm run build:lib && tsdown --config-loader native --config benchmarks/tsdown.config.ts',
     )
@@ -994,32 +986,7 @@ describe('Typert contract preparation', () => {
     ])
   })
 
-  it.each([
-    ['with-deps', ['install', '--with-deps', 'chromium', 'webkit']],
-    ['browsers', ['install', 'chromium', 'webkit']],
-  ] as const)('installs %s Playwright browsers beside the build for the browser readers only', (mode, install) => {
-    vi.stubEnv('DSH_CI_PLAYWRIGHT_INSTALL', mode)
-    const subject = withPnpmEntrypoint(() => gatesForMode('ci-consumers'))
-    const needsOf = (id: string) => subject.find(item => item.id === id)?.needs
-
-    expect(subject.find(item => item.id === 'playwright-install')).toMatchObject({
-      args: ['/private/pnpm.cjs', '--filter', '@deepseek-ai/dsh-web-frontend', 'exec', 'playwright', ...install],
-    })
-    expect(needsOf('playwright-install')).toBeUndefined()
-    expect(needsOf('snapshot')).toEqual(['build', 'playwright-install'])
-    expect(needsOf('web-snapshot')).toEqual(['build', 'playwright-install'])
-    expect(needsOf('expected-output')).toEqual(['build'])
-  })
-
-  it('starts web snapshots after the build-artifact readers', () => {
-    vi.stubEnv('DSH_WEB_SNAPSHOT_WORKERS', '16')
-    const subject = withPnpmEntrypoint(() => gatesForMode('ci-consumers')).find(item => item.id === 'web-snapshot')
-
-    expect(subject?.after).toEqual(['publint', 'snapshot', 'expected-output', 'doc-typecheck', 'node-next-types', 'built-bin-smoke'])
-  })
-
   it('builds once and runs only the cheap readers in the build lane', () => {
-    vi.stubEnv('DSH_CI_PLAYWRIGHT_INSTALL', 'with-deps')
     const subject = withPnpmEntrypoint(() => gatesForMode('ci-build'))
 
     expect(subject.map(item => [item.id, item.needs ?? []])).toEqual([
@@ -1030,8 +997,7 @@ describe('Typert contract preparation', () => {
     expect(subject[0]).toMatchObject({ displayCommand: 'pnpm run build:artifacts', env: { DSH_BUILD_CLIENT_PROFILE: 'official' } })
   })
 
-  it('runs restored-artifact consumers without a build or browsers', () => {
-    vi.stubEnv('DSH_CI_PLAYWRIGHT_INSTALL', 'with-deps')
+  it('runs restored-artifact consumers without a build', () => {
     const subject = withPnpmEntrypoint(() => gatesForMode('ci-consumers-prebuilt'))
 
     expect(subject.map(item => [item.id, item.needs ?? [], item.after ?? []])).toEqual([
@@ -1042,28 +1008,6 @@ describe('Typert contract preparation', () => {
       ['built-bin-smoke', [], []],
     ])
     expect(subject.find(item => item.id === 'doc-typecheck')?.env).toMatchObject({ DSH_DOC_TYPECHECK_USE_BUILD_OUTPUT: '1' })
-  })
-
-  it('leaves the web snapshot adapters to the web shards only in the restored-artifact consumers', () => {
-    const snapshotEnv = (mode: Mode) => withPnpmEntrypoint(() => gatesForMode(mode)).find(item => item.id === 'snapshot')?.env
-
-    expect(snapshotEnv('ci-consumers-prebuilt')).toEqual({ DSH_EXAMPLE_MODE: 'lib', DSH_SNAPSHOT_SKIP_WEB_ADAPTERS: '1' })
-    for (const mode of ['ci-primary', 'check-all', 'ci-snapshot', 'ci-linux-primary', 'ci-consumers'] as const) {
-      expect(snapshotEnv(mode), mode).toEqual({ DSH_EXAMPLE_MODE: 'lib' })
-    }
-  })
-
-  it('runs one restored-artifact web snapshot shard without installing browsers', () => {
-    vi.stubEnv('DSH_CI_PLAYWRIGHT_INSTALL', 'with-deps')
-    const subject = withPnpmEntrypoint(() => gatesForMode('ci-web-snapshot-prebuilt'))
-
-    expect(subject.map(item => [item.id, item.needs ?? [], item.after ?? []])).toEqual([['web-snapshot', [], []]])
-  })
-
-  it('rejects an unknown Playwright install mode', () => {
-    vi.stubEnv('DSH_CI_PLAYWRIGHT_INSTALL', 'deps')
-
-    expect(() => withPnpmEntrypoint(() => gatesForMode('ci-consumers'))).toThrow(/DSH_CI_PLAYWRIGHT_INSTALL must be with-deps or browsers/)
   })
 
   it('reuses contracts from the validated consumer build', () => {
@@ -1202,7 +1146,6 @@ describe('Node 24 lane ownership', () => {
       'publint',
       'snapshot',
       'expected-output',
-      'web-snapshot',
       'doc-typecheck',
       'node-next-types',
       'built-bin-smoke',
@@ -1220,7 +1163,6 @@ describe('Node 24 lane ownership', () => {
     for (const id of [
       'snapshot',
       'expected-output',
-      'web-snapshot',
       'doc-typecheck',
       'node-next-types',
       'built-bin-smoke',
@@ -1246,31 +1188,14 @@ describe('Node 24 lane ownership', () => {
         'packages/experimental/browser-use-stagehand-native/tests/built-attachment.e2e.ts',
       ]),
     )
-    expect(subject.find(item => item.id === 'web-snapshot')).toMatchObject({
-      displayCommand: 'DSH_SNAPSHOT=replay pnpm run test:web:built',
-      env: { DSH_SNAPSHOT: 'replay' },
-      after: [
-        'publint',
-        'snapshot',
-        'expected-output',
-        'doc-typecheck',
-        'node-next-types',
-        'built-bin-smoke',
-      ],
-    })
+    expect(subject.map(item => item.id)).not.toContain('web-snapshot')
   })
 })
 
 describe('Linux primary graph', () => {
-  it('adds the same compare-only web gate after built client artifacts', () => {
+  it('omits the retired web snapshot gate', () => {
     const subject = withPnpmEntrypoint(() => gatesForMode('ci-linux-primary'))
-    const web = subject.find(item => item.id === 'web-snapshot')
-
-    expect(web).toMatchObject({
-      displayCommand: 'DSH_SNAPSHOT=replay pnpm run test:web:built',
-      env: { DSH_SNAPSHOT: 'replay' },
-      needs: ['build'],
-    })
+    expect(subject.map(item => item.id)).not.toContain('web-snapshot')
   })
 })
 

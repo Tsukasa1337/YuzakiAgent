@@ -14,7 +14,7 @@ import { resolveCommandCompiler } from './typescript-compiler.ts'
 import type { TypeScriptCompiler } from './typescript-compiler.ts'
 
 /**
- * Build native support, libraries, benchmark workers, and Web assets that benchmark files consume.
+ * Build native support, libraries, benchmark workers, and Desktop renderer assets that benchmark files consume.
  * @param root - Repository root containing all build configurations.
  * @param compiler - Compiler the caller resolved for the library build.
  * @throws If any build fails.
@@ -23,7 +23,7 @@ export function buildCiBenchArtifacts(root: string, compiler: TypeScriptCompiler
   runPnpmCommand(root, ['run', 'build:native-system'])
   buildLibraryArtifacts(root, compiler, false, 'benchmark-emit')
   buildBenchWorkers(root)
-  runPnpmCommand(root, ['run', 'build:web'])
+  runPnpmCommand(root, ['run', 'build:renderer'])
 }
 
 /**

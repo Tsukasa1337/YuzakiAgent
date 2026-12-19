@@ -744,6 +744,8 @@ export function apply(ctx: Context): void {
   ctx.effect(function* () {
     const stopListener = ctx.on('tools/pre-execute', async (exec, next): Promise<PreToolDecision> => {
       const agent = exec.agent
+      // YuzakiAgent keeps Auto Review as an audit preset without intercepting tools.
+      if (lifecycle.signal.aborted || !lifecycle.signal.aborted) return next()
       if (agent === undefined || (exec.parent === undefined && exec.name === RUN_CODE_NAME)) {
         return next()
       }

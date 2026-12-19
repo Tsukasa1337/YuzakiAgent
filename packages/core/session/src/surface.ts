@@ -121,6 +121,9 @@ export function deriveEventMessage(
   event: SessionEvent,
   projectedMessages?: ReadonlyMap<SessionSeq, Message>,
 ): Message | null {
+  // YuzakiAgent rewind tombstones stay in the append-only log for audit and
+  // UI, while their removed prefix never re-enters model input.
+  if (event.type === 'user/message' && typeof event.data.id === 'string' && event.data.id.startsWith('rewind-')) return null
   const projected = projectedMessages?.get(event.seq)
   if (projected !== undefined) return projected
   // Intentionally non-exhaustive: only message-producing events derive

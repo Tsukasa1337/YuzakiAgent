@@ -18,12 +18,12 @@ const repoRoot = fileURLToPath(new URL('../../../../', import.meta.url))
 
 describe('profile roster', () => {
   it('lists the template bundles, every optional bundle, and the packages their patch rows name', () => {
-    const { bundles, roster } = profileRoster(repoRoot, 'web')
-    expect(bundles).toEqual([...PROFILE_TEMPLATES.web.bundles, ...OPTIONAL_BUNDLES])
+    const { bundles, roster } = profileRoster(repoRoot, 'headless')
+    expect(bundles).toEqual([...PROFILE_TEMPLATES.headless.bundles, ...OPTIONAL_BUNDLES])
     expect(roster).toEqual(expect.arrayContaining([
       ...bundles,
-      // Rows inserted by the base and Web bundles.
-      '@deepseek-ai/dsh-plugin-manager', '@deepseek-ai/dsh-host-webserver',
+      // Rows inserted by the base bundle.
+      '@deepseek-ai/dsh-plugin-manager',
       // Rows inserted by optional bundles, including grouped ones.
       '@deepseek-ai/dsh-session-title-all-prompts-llm', '@deepseek-ai/dsh-experimental-inspector',
       '@deepseek-ai/dsh-tool-session-query',
@@ -48,7 +48,7 @@ describe('profile roster', () => {
 
 describe('platform home patch', () => {
   it('keeps the composed JSONL row config and sets the plaintext compression the Worker requires', () => {
-    expect(platformHomePatch(repoRoot, 'web')).toEqual([{
+    expect(platformHomePatch(repoRoot, 'headless')).toEqual([{
       id: 'session-persistence-jsonl',
       config: { root: { __jsExpr: "dshHomePath('sessions')" }, compression: 'none' },
     }])
@@ -57,10 +57,10 @@ describe('platform home patch', () => {
 
 describe('preview profile patch', () => {
   it('inserts the mock model row, starts new Agents on it, and keeps the credential prompt closed', () => {
-    const [insert, defaultModel, models] = previewProfilePatch(repoRoot, 'web')
+    const [insert, defaultModel, models] = previewProfilePatch(repoRoot, 'headless')
     expect(insert).toEqual({ insert: [expect.objectContaining({ id: 'llm-mock', name: '@deepseek-ai/dsh-llm-mock' })] })
     expect(defaultModel).toEqual({ id: 'agent-default-model', config: { provider: 'mock', model: 'mock' } })
-    expect(models).toEqual({ id: 'ui-settings-models', config: { credentialOnboarding: false } })
+    expect(models).toBeUndefined()
   })
 
   it('omits the rows a profile does not compose', () => {
@@ -83,7 +83,7 @@ describe('image layout', () => {
   it('records the profile and installation and carries only the installation manifest', (test) => {
     const { root, installation } = subject(test)
     const result = packVfsImage({
-      profile: 'web', roster: ['subject'], installation: { name: '@scope/app', manifest: installation },
+      profile: 'headless', roster: ['subject'], installation: { name: '@scope/app', manifest: installation },
       workspaces: new Map([['subject', join(root, 'subject')]]), resolveFrom: root, entries: [],
     })
     expect(result.missing).toEqual([])
@@ -93,7 +93,7 @@ describe('image layout', () => {
     // The manifest is the only configuration-directory entry: no composed profile is packed.
     expect(Object.keys(result.files).filter(name => name.startsWith('config/'))).toEqual([MANIFEST_PATH])
     expect(JSON.parse(new TextDecoder().decode(result.files[MANIFEST_PATH]))).toMatchObject({
-      profile: 'web', installation: '@scope/app',
+      profile: 'headless', installation: '@scope/app',
     })
   })
 
@@ -101,7 +101,7 @@ describe('image layout', () => {
     const { root, installation } = subject(test)
     const homePatch = [{ id: 'session-persistence-jsonl', config: { root: { __jsExpr: "dshHomePath('sessions')" }, compression: 'none' } }]
     const result = packVfsImage({
-      profile: 'web', roster: ['subject'], installation: { name: '@scope/app', manifest: installation },
+      profile: 'headless', roster: ['subject'], installation: { name: '@scope/app', manifest: installation },
       workspaces: new Map([['subject', join(root, 'subject')]]), resolveFrom: root, entries: [], homePatch,
     })
     expect(HOME_PATCH_PATH).toBe('home/cordis.patch.yml')
@@ -114,17 +114,17 @@ describe('image layout', () => {
     const { root, installation } = subject(test)
     const profilePatch = [{ id: 'agent-default-model', config: { provider: 'mock', model: 'mock' } }]
     const result = packVfsImage({
-      profile: 'web', roster: ['subject'], installation: { name: '@scope/app', manifest: installation },
+      profile: 'headless', roster: ['subject'], installation: { name: '@scope/app', manifest: installation },
       workspaces: new Map([['subject', join(root, 'subject')]]), resolveFrom: root, entries: [], profilePatch,
     })
-    expect(profilePatchPath('web')).toBe('home/profiles/web/cordis.patch.yml')
-    expect(parseEntryYaml(new TextDecoder().decode(result.files[profilePatchPath('web')]))).toEqual(profilePatch)
+    expect(profilePatchPath('headless')).toBe('home/profiles/headless/cordis.patch.yml')
+    expect(parseEntryYaml(new TextDecoder().decode(result.files[profilePatchPath('headless')]))).toEqual(profilePatch)
   })
 
   it('refuses an installation that is also a roster package', (test) => {
     const { root, installation } = subject(test)
     expect(() => packVfsImage({
-      profile: 'web', roster: ['subject'], installation: { name: 'subject', manifest: installation },
+      profile: 'headless', roster: ['subject'], installation: { name: 'subject', manifest: installation },
       workspaces: new Map([['subject', join(root, 'subject')]]), resolveFrom: root, entries: [],
     })).toThrow(/installation subject is also materialized/)
   })

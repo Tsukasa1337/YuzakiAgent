@@ -3017,6 +3017,13 @@ export interface Config {
    * and registers them the moment a settings section supplies profiles.
    */
   providers: Volatile<Record<string, PiAiProviderProfile>>
+  /**
+   * Installed pi-ai providers this composition withholds from its directory,
+   * sign-in flows, model discovery, and catalog-backed defaults. A configured
+   * route under a withheld id remains usable when it declares its protocol,
+   * endpoint, and models explicitly.
+   */
+  excludedCatalogProviders: string[]
 }
 
 /** Configuration for one pi-ai provider route; the `providers` dict key IS the route. */
@@ -5041,7 +5048,7 @@ export type JournalMode = 'wal' | 'delete' | 'truncate' | 'persist'
 export interface Config {
   /** Maximum live children sharing uninterrupted continuable parent links; defaults to 8. */
   maxActiveSubagents: Volatile<number>
-  /** Default delegation depth for tools without an explicit limit; defaults to 1. */
+  /** Default delegation depth for tools without an explicit limit; defaults to 10. */
   maxDepth: Volatile<number>
 }
 ```
@@ -6325,24 +6332,11 @@ export interface WebRuntimeConfig {
 - `source`: [`packages/bundle/web-app/src/index.ts`](../packages/bundle/web-app/src/index.ts)
 
 ```ts config-catalog
-/** Plugin config: composed deployment settings plus per-invocation command-line values. */
+/** Renderer origin configuration supplied by the desktop host. */
 export interface Config {
-  /** Permit default-browser handoff after the Loader tree settles; an SSH launch suppresses it. */
-  openBrowser: boolean
-  /** Print the URL lines on activation; a non-interactive layer can turn them off. */
-  printUrl: boolean
-  /**
-   * Register the `DSH_WEB_URL` bash variable naming this GUI. A one-shot
-   * non-interactive layer can turn it off when its user is not in the GUI.
-   */
+  /** Register the runtime URL as a shell variable for agents using this application. */
   surfaceContext: boolean
-  /**
-   * Canonical HTTP(S) root to advertise in the printed and opened URL,
-   * `DSH_WEB_URL`, and `webApp.getAdvertisedUrl()`, which supplies the Web GUI
-   * URL in agent runtime context, e.g. `https://app.example/ui/`, normalized to end in `/`. Configures no routing
-   * or authentication; see [public deployments](../README.md#public-deployments).
-   * Absent or YAML `null` advertises the bind-address URL.
-   */
+  /** Canonical HTTP(S) root advertised by the desktop host; absent uses the listener origin. */
   publicUrl?: string
 }
 ```
@@ -6804,6 +6798,7 @@ Imported as libraries by other packages; a `cordis.yml` cannot load them.
 | `@deepseek-ai/dsh-plugin-detail` | — | [`packages/util/plugin-detail/src/index.ts`](../packages/util/plugin-detail/src/index.ts) |
 | `@deepseek-ai/dsh-plugin-market-index` | — | [`packages/util/plugin-market-index/src/index.ts`](../packages/util/plugin-market-index/src/index.ts) |
 | `@deepseek-ai/dsh-read-aloud-bundle` | — | [`packages/experimental/read-aloud-bundle/src/index.ts`](../packages/experimental/read-aloud-bundle/src/index.ts) |
+| `@deepseek-ai/dsh-redteam` | — | [`packages/redteam/redteam/src/index.ts`](../packages/redteam/redteam/src/index.ts) |
 | `@deepseek-ai/dsh-remote-mock` | — | [`packages/test-support/remote-mock/src/index.ts`](../packages/test-support/remote-mock/src/index.ts) |
 | `@deepseek-ai/dsh-sandbox-windows-acl` | — | [`packages/sandbox/sandbox-windows-acl/src/index.ts`](../packages/sandbox/sandbox-windows-acl/src/index.ts) |
 | `@deepseek-ai/dsh-scope` | — | [`packages/core/scope/src/index.ts`](../packages/core/scope/src/index.ts) |

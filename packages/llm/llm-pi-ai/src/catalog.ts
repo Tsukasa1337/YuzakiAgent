@@ -207,33 +207,43 @@ function catalogProviders(): Map<string, Provider> {
   return providerIndex
 }
 
+/** Whether this composition withholds the installed catalog defaults for a route. */
+function catalogExcluded(provider: string, excludedCatalogProviders: readonly string[]): boolean {
+  return excludedCatalogProviders.includes(provider)
+}
+
 /**
  * The installed catalog provider for one route, when pi-ai ships one this
- * adapter serves.
+ * adapter serves and the composition offers it.
  * @param provider - provider route key.
- * @returns the catalog provider, or `undefined` for a route pi-ai does not ship
- *   or ships without a chat model.
+ * @param excludedCatalogProviders - installed providers this composition withholds.
+ * @returns the catalog provider, or `undefined` for a withheld route, a route pi-ai does not ship,
+ *   or one it ships without a chat model.
  */
-export function catalogProvider(provider: string): Provider | undefined {
+export function catalogProvider(provider: string, excludedCatalogProviders: readonly string[] = []): Provider | undefined {
+  if (catalogExcluded(provider, excludedCatalogProviders)) return undefined
   return catalogProviders().get(provider)
 }
 
 /**
  * Every provider route the installed pi-ai catalog ships and this adapter
- * serves: a provider whose catalog lists models but no chat model is left out.
+ * serves, except the routes this composition withholds: a provider whose
+ * catalog lists models but no chat model is left out.
+ * @param excludedCatalogProviders - installed providers this composition withholds.
  * @returns the catalog provider ids, in catalog order.
  */
-export function catalogProviderIds(): readonly string[] {
-  return [...catalogProviders().keys()]
+export function catalogProviderIds(excludedCatalogProviders: readonly string[] = []): readonly string[] {
+  return [...catalogProviders().keys()].filter(provider => !catalogExcluded(provider, excludedCatalogProviders))
 }
 
 /**
  * The installed catalog models for one route, indexed by model id.
  * @param provider - provider route key.
- * @returns catalog models by id; empty for a route {@link catalogProvider} does not return.
+ * @param excludedCatalogProviders - installed providers this composition withholds.
+ * @returns catalog models by id; empty for a withheld route or one {@link catalogProvider} does not return.
  */
-export function catalogModels(provider: string): Map<string, Model<Api>> {
-  if (!catalogProviders().has(provider)) return new Map()
+export function catalogModels(provider: string, excludedCatalogProviders: readonly string[] = []): Map<string, Model<Api>> {
+  if (catalogExcluded(provider, excludedCatalogProviders) || !catalogProviders().has(provider)) return new Map()
   const models = getBuiltinModels(provider as BuiltinProvider) as Model<Api>[]
   return new Map(models.map(model => [model.id, model]))
 }
@@ -963,15 +973,17 @@ export interface RouteCatalog {
  * `providers: { deepseek: { apiKeyEnv: … } }` profile working untouched.
  * @param request - the route-level catalog facts.
  * @param validation - strict writes reject every error; deferred reads retain model diagnostics.
+ * @param excludedCatalogProviders - installed providers whose catalog defaults this composition withholds.
  * @returns the materialized models and the explicitly configured request caps.
  */
 export function resolveRouteModels(
   request: RouteCatalogRequest,
   validation: 'strict' | 'deferred' = 'strict',
+  excludedCatalogProviders: readonly string[] = [],
 ): RouteCatalog {
   const { provider } = request
-  const defaults = catalogModels(provider)
-  const providerBaseUrl = catalogProvider(provider)?.baseUrl
+  const defaults = catalogModels(provider, excludedCatalogProviders)
+  const providerBaseUrl = catalogProvider(provider, excludedCatalogProviders)?.baseUrl
   // An absent `models` key and an empty one are the same request: the config
   // schema materializes `[]` for the absent case, and an empty catalog could
   // serve no request anyway, so both mean "serve the installed catalog".

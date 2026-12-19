@@ -1,0 +1,20 @@
+{
+  "name": "@deepseek-ai/dsh-redteam",
+  "description": "Built-in redteam store, model tools and standing prompt for YuzakiAgent.",
+  "version": "0.3.0-rc.4",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./store": "./src/runtime/redteam/store.js",
+    "./tools": "./src/runtime/redteam/tools.js",
+    "./prompt": "./src/runtime/redteam/prompt.js",
+    "./runtime": "./src/runtime/yuzaki/runtime.js",
+    "./admin": "./src/runtime/yuzaki/admin.js"
+  },
+  "dependencies": {
+    "@deepseek-ai/dsh-experimental-tool-worktree": "workspace:*",
+    "@deepseek-ai/dsh-experimental-worktree": "workspace:*",
+    "@deepseek-ai/dsh-tools": "workspace:*",
+    "zod": "4.6.6"
+  }
+}

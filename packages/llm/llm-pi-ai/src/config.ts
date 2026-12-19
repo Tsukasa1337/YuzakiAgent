@@ -259,10 +259,17 @@ export interface Config {
    * and registers them the moment a settings section supplies profiles.
    */
   providers: Volatile<Record<string, PiAiProviderProfile>>
+  /**
+   * Installed pi-ai providers this composition withholds from its directory,
+   * sign-in flows, model discovery, and catalog-backed defaults. A configured
+   * route under a withheld id remains usable when it declares its protocol,
+   * endpoint, and models explicitly.
+   */
+  excludedCatalogProviders: string[]
 }
 
 /** Plain options accepted by the provider resolver. */
-export type Options = { [K in keyof Config]?: Config[K] extends Volatile<infer T> ? T : never }
+export type Options = { [K in keyof Config]?: Config[K] extends Volatile<infer T> ? T : Config[K] }
 
 /**
  * Configuration of one provider row, written flat: the route key, then the fields of {@link PiAiProviderProfile}.
@@ -404,6 +411,7 @@ const profile = z.object({
 /** Runtime schema for {@link Config}. */
 export const Config = z.object({
   providers: z.dict(profile).default({}).volatile(),
+  excludedCatalogProviders: z.array(z.string()).default([]),
 })
 
 /** Field schemas of one route's profile, which an entry of the `providers` dict and a provider row share. */
@@ -438,12 +446,17 @@ export function rowProfile(config: ProviderRowConfig): PiAiProviderProfile {
  * edits to another provider. Removed profiles require no catalog validation.
  * @param config - the resolved section to check.
  * @param previous - current resolved section; omission checks every provider.
+ * @param excludedCatalogProviders - installed providers whose catalog defaults this composition withholds.
  * @throws Error naming the route and configuration entry that cannot be served.
  */
-export function assertServiceable(config: Options, previous?: Options): void {
+export function assertServiceable(
+  config: Options,
+  previous?: Options,
+  excludedCatalogProviders: readonly string[] = [],
+): void {
   const changed = Object.fromEntries(Object.entries(config.providers ?? {}).filter(([provider, profile]) =>
     !deepEqualJson(profile, previous?.providers?.[provider])))
-  resolveProfiles(changed)
+  resolveProfiles(changed, 'strict', excludedCatalogProviders)
 }
 
 /** Reject removed pre-release profile fields and name their replacements. */
@@ -484,11 +497,13 @@ function assertValidHeaders(provider: string, headers: Readonly<Record<string, s
  * routes. An omitted dict resolves to the empty, dormant route set.
  * @param providers - configured provider profiles keyed by route.
  * @param validation - writes require a complete catalog; stored reads retain catalog diagnostics.
+ * @param excludedCatalogProviders - installed providers whose catalog defaults this composition withholds.
  * @returns validated profiles in configuration order.
  */
 export function resolveProfiles(
   providers: Readonly<Record<string, PiAiProviderProfile>> | undefined,
   validation: 'strict' | 'deferred' = 'strict',
+  excludedCatalogProviders: readonly string[] = [],
 ): Map<string, ResolvedPiAiProviderProfile> {
   if (Array.isArray(providers)) {
     throw new Error('llm-pi-ai: providers is now a dict keyed by provider route, not an array of profiles')
@@ -575,7 +590,7 @@ export function resolveProfiles(
         defaultInput,
         defaultContextWindow: source.defaultContextWindow ?? DEFAULT_CONTEXT_WINDOW,
         defaultMaxTokens: source.defaultMaxTokens ?? DEFAULT_MAX_TOKENS,
-      }, validation)
+      }, validation, excludedCatalogProviders)
       catalogError = catalog.modelErrors.values().next().value
       piProvider = buildProvider({
         provider,
@@ -584,7 +599,7 @@ export function resolveProfiles(
         ...source.baseURL === undefined ? {} : { baseURL: source.baseURL },
         models: catalog.models,
         namesCredential: source.apiKeyEnv !== undefined,
-      })
+      }, excludedCatalogProviders)
     } catch (error) {
       if (validation === 'strict' || !(error instanceof PiAiCatalogError)) throw error
       catalogError ??= error.message

@@ -15,7 +15,7 @@ import { PRODUCT_PACKAGE_POLICY, type ProductPackagePolicy } from './product-pac
 import { collectRuntimeLocalSourceSpecifiers, collectRuntimeSourceSpecifiers } from './verify-client-packages.ts'
 
 const PROFILE_SOURCE = 'packages/util/official-bundles/src/bundles.ts'
-const PROFILES = ['acp', 'web', 'headless', 'sdk', 'sdk-minimal', 'sdk-preset', 'cua-mcp']
+const PROFILES = ['acp', 'headless', 'sdk', 'sdk-minimal', 'sdk-preset', 'cua-mcp']
 const PICKER_SOURCE = 'packages/host/directory-picker-auto/src/index.ts'
 const DYNAMIC_MOUNTS: Readonly<Record<string, readonly string[]>> = {
   [PICKER_SOURCE]: ['BACKEND_PACKAGES'],
@@ -115,7 +115,7 @@ export function verifyProductUse(
     for (const specifier of collectRuntimeSourceSpecifiers(path, source)) reference(specifier, path, reach)
     for (const specifier of collectRuntimeLocalSourceSpecifiers(path, source, true)) {
       const resolved = specifier.startsWith('/')
-        ? sourceFile(resolve(root, 'apps/web', `.${specifier}`)) : resolveModule(specifier, path)
+        ? sourceFile(resolve(root, 'packages/bundle/web-app/renderer', `.${specifier}`)) : resolveModule(specifier, path)
       if (resolved !== undefined) scanSource(resolved, reach)
       else if (/\.[cm]?[jt]sx?$/.test(specifier)) failures.push(`${display(path)}: source import ${specifier} does not resolve to source`)
     }
@@ -187,6 +187,7 @@ export function verifyProductUse(
   const profileFile = ts.createSourceFile(profilePath, readFileSync(profilePath, 'utf8'), ts.ScriptTarget.Latest, true)
   const templates = literalDeclaration(profileFile, 'PROFILE_TEMPLATES')
   const fallback = stringList(literalDeclaration(profileFile, 'DEFAULT_PROFILE_BUNDLES'), PROFILE_SOURCE)
+  const rendererBundles = stringList(literalDeclaration(profileFile, 'DESKTOP_RENDERER_BUNDLES'), PROFILE_SOURCE)
   const optionals = [
     ...stringList(literalDeclaration(profileFile, 'OPTIONAL_BUNDLES'), PROFILE_SOURCE),
     ...stringList(literalDeclaration(profileFile, 'ON_DEMAND_BUNDLES'), PROFILE_SOURCE),
@@ -205,27 +206,24 @@ export function verifyProductUse(
   const profiles = [...Object.entries(templates).map(([name, value]) => {
     if (!isRecord(value)) throw new Error(`${PROFILE_SOURCE}: invalid ${name} profile`)
     return stringList(value.bundles, `${PROFILE_SOURCE} ${name}`)
-  }), fallback]
+  }), rendererBundles, fallback]
   for (const names of profiles) {
     if (names.length === 0) failures.push(`${PROFILE_SOURCE}: shipped profile has no bundles`)
     scanEntries(composeEntries(layers(names, defaults)), profilePath, defaults)
   }
-  const web = templates.web
-  if (isRecord(web)) {
-    const webBundles = stringList(web.bundles, `${PROFILE_SOURCE} web`)
-    for (const bundle of optionals) scanEntries(composeEntries(layers([...webBundles, bundle], optional)), profilePath, optional)
-  }
+  for (const bundle of optionals) scanEntries(composeEntries(layers([...rendererBundles, bundle], optional)), profilePath, optional)
   for (const path of ['apps/cli/src/bin.ts', 'apps/desktop/src/main.ts']) scanSource(resolve(root, path), defaults)
-  const htmlPath = resolve(root, 'apps/web/index.html')
+  const rendererRoot = resolve(root, 'packages/bundle/web-app/renderer')
+  const htmlPath = resolve(rendererRoot, 'index.html')
   const dom = new JSDOM(readFileSync(htmlPath, 'utf8'))
   try {
     const scripts = [...dom.window.document.querySelectorAll('script[type="module"]')]
-    if (scripts.length === 0) failures.push('apps/web/index.html: missing product module entry')
+    if (scripts.length === 0) failures.push('packages/bundle/web-app/renderer/index.html: missing product module entry')
     for (const script of scripts) {
       const path = script.getAttribute('src')
       if (path === null || /^(?:https?:)?\/\//.test(path)) {
-        failures.push('apps/web/index.html: product module entries must name local source files')
-      } else scanSource(resolve(root, 'apps/web', path.replace(/^\//, '')), defaults)
+        failures.push('packages/bundle/web-app/renderer/index.html: product module entries must name local source files')
+      } else scanSource(resolve(rendererRoot, path.replace(/^\//, '')), defaults)
     }
   } finally { dom.window.close() }
   for (const [path, entry] of Object.entries(policy)) {

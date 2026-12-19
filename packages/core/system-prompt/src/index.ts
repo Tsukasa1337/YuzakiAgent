@@ -353,7 +353,7 @@ export interface Config {
 export function renderPrompt(assembly: PromptAssembly): string {
   return assembly.sections.filter(section => !section.retire)
     .map(section => section.interpolate === false ? section.text : interpolate(section, assembly.variables, 'section'))
-    .map(text => text.trim())
+    .map(text => typeof text === 'string' ? text.trim() : '')
     .filter(text => text.length > 0)
     .join('\n\n')
 }
@@ -395,7 +395,7 @@ export function renderContextSections(assembly: PromptAssembly): ContextSnapshot
   return assembly.contexts
     .map(context => ({
       name: context.name,
-      text: context.interpolate === false ? context.text : interpolate(context, assembly.variables, 'context'),
+      text: context.interpolate === false ? (context.text ?? '') : interpolate(context, assembly.variables, 'context'),
     }))
     .filter(section => section.text.length > 0)
 }
@@ -406,7 +406,7 @@ function interpolate(
   variables: Record<string, string | undefined>,
   kind: 'section' | 'context',
 ): string {
-  const text = input.text
+  const text = typeof input.text === 'string' ? input.text : ''
   let result = ''
   let last = 0
   for (let open = text.indexOf('{{'); open >= 0; open = text.indexOf('{{', last)) {

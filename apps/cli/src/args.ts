@@ -81,7 +81,11 @@ function selectProfile(value: string, previous?: string): string {
 }
 
 function rejectElectronProfile(program: Command, profile: string): void {
-  if (profile.toLowerCase() === 'desktop') {
+  const name = profile.toLowerCase()
+  if (name === 'web') {
+    program.error('error: the standalone web profile has been removed; use the YuzakiAgent Desktop application')
+  }
+  if (name === 'desktop') {
     program.error('error: profile "desktop" is managed exclusively by the Electron application')
   }
 }
@@ -89,13 +93,9 @@ function rejectElectronProfile(program: Command, profile: string): void {
 /** The launcher's own help text; each app prints its own. */
 const HELP_EXAMPLES = `
 Examples:
-  dsh web                                   boot the web profile (same as: dsh --profile web)
-  dsh rescue --from-default-profile web
-                                            recreate rescue from the shipped web template, then boot it
   dsh headless "run the tests"              answer one task, print the result, and exit
   dsh tui --patch ./extra.yml               boot a custom profile with one extra overlay
   dsh tui --resume <session>                arguments after the launcher flags reach the app
-  dsh web --help                            the web app's own flags and help
   dsh plugin --profile tui add <package>    install a plugin into the tui profile
 `
 
@@ -112,6 +112,12 @@ function resolveBoot(program: Command, profile: string, options: BootOptions, ar
   const patches = options.patch ?? []
   if (patches.includes('')) program.error('error: --patch needs a path')
   if (options.fromDefaultProfile === '') program.error('error: --from-default-profile needs a name')
+  if (options.fromDefaultProfile !== undefined) {
+    const template = options.fromDefaultProfile.toLowerCase()
+    if (template === 'web' || template === 'desktop') {
+      program.error(`error: the ${template} profile template has been removed`)
+    }
+  }
   const dumps = [options.dumpConfig, options.dumpDefaultConfig, options.dumpConfigSchema].filter(Boolean)
   if (dumps.length === 0) {
     return { mode: 'profile', profile, fromDefaultProfile: options.fromDefaultProfile, patches, args }

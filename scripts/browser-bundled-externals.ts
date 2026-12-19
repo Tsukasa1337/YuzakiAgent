@@ -6,7 +6,7 @@ import { dirname, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Rolldown, type UserConfigExport } from 'tsdown'
 import ts from 'typescript'
-import { browserDependencyAnalysis } from '../apps/web/product-isolation.ts'
+import { browserDependencyAnalysis } from '../packages/bundle/web-app/renderer/product-isolation.ts'
 
 interface Manifest {
   name: string

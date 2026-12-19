@@ -192,7 +192,9 @@ export class ReactLoopAgent implements Agent {
     } finally {
       // Queue persistence must not prevent cancellation of admitted work.
       if (this.phase.kind !== 'idle') {
-        if (!options.keepInbox) this.phase.wakeRequested = false
+        // Cancellation always invalidates a pending wake latch, including
+        // when the caller retains the queued input.
+        this.phase.wakeRequested = false
         this.phase.abort.abort(cause)
       }
     }
@@ -236,7 +238,7 @@ export class ReactLoopAgent implements Agent {
       // replay at convergence. Live drivers claim queued work themselves;
       // disposal never latches, so teardown waits on no model turn.
       const reason = abortedCancelCause(this.phase.abort.signal)
-      if (reason?.kind !== 'disposed' && (this.phase.kind === 'maintenance' || wakeAfterAbort)) {
+      if (reason?.kind !== 'disposed' && (this.phase.kind === 'maintenance' || wakeAfterAbort || !this.phase.abort.signal.aborted)) {
         this.phase.wakeRequested = true
       }
       return
@@ -308,7 +310,8 @@ export class ReactLoopAgent implements Agent {
     )
     signal.throwIfAborted()
     if (decision.kind === 'reject') return decision
-    return { ...decision, assembly, selection, toolStep }
+    const messages = Array.isArray(decision.messages) ? decision.messages : []
+    return { ...decision, messages, assembly, selection, toolStep }
   }
 
   /** Open one turn before claiming its first proposed step. */
